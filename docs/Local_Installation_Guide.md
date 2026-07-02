@@ -181,13 +181,14 @@ After loading the base schema, apply the incremental migrations:
 psql -U postgres -d DekaDB -f backend/migrations.sql
 ```
 
-The migrations file contains 19 steps that add features including:
+The migrations file contains 20 steps that add features including:
 - Audit log tables
 - Notification system
 - Channels and discussions
 - Discussion read states
 - Branch column additions
 - Stock status triggers
+- Contact form submissions
 
 > **Idempotency:** All migration steps use `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, and similar guards. It is safe to re-run this file without risk of data loss.
 

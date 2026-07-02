@@ -313,3 +313,23 @@ CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at
 -- projects.employees (as [{id, name}] JSONB) can see/receive the shipment.
 -- ============================================================
 ALTER TABLE shipments ADD COLUMN IF NOT EXISTS project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL;
+
+-- ============================================================
+-- 20. Contact form submissions (v4.36)
+-- ============================================================
+-- Public-facing contact form on the marketing website (website/). No auth —
+-- anyone can submit. ip_address is stored for spam/abuse triage alongside
+-- the IP-based rate limiting on the submit endpoint.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS contact_submissions (
+  id          SERIAL       PRIMARY KEY,
+  first_name  VARCHAR(100) NOT NULL,
+  last_name   VARCHAR(100) NOT NULL,
+  email       VARCHAR(150) NOT NULL,
+  message     TEXT         NOT NULL,
+  ip_address  VARCHAR(45),
+  created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_submissions_created_at ON contact_submissions(created_at DESC);

@@ -21,6 +21,7 @@
  *   DB_PASSWORD=yourpassword
  *   JWT_SECRET=replace_this_with_a_long_random_secret
  *   FRONTEND_URL=http://localhost:5173
+ *   WEBSITE_URL=http://localhost:3000
  */
 import { createServer } from 'node:http';
 import express from 'express';
@@ -33,6 +34,7 @@ import userRoutes from './userRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import chatRoutes from './chatRoutes.js';
 import channelRoutes from './channelRoutes.js';
+import contactRoutes from './contactRoutes.js';
 import { registerChatSocket } from './chatSocket.js';
 import { registerChannelSocket } from './channelSocket.js';
 import { setIO } from './notificationHelper.js';
@@ -41,6 +43,14 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// Two separate frontends call this API: the employee system app (needs
+// cookies for auth) and the public marketing website (contact form only,
+// no auth). Both need to be in the CORS allow-list.
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'http://localhost:5173', // system (employee) app
+  process.env.WEBSITE_URL  || 'http://localhost:3000',  // public marketing site
+];
 
 // Trust the first reverse-proxy hop (Railway/Render) so req.ip reflects the
 // real client IP from X-Forwarded-For instead of the proxy's own address.
@@ -71,7 +81,13 @@ setIO(io);
 
 // ── Express Middleware ─────────────────────────────────────────────────────────
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin(origin, callback) {
+    // No origin header (e.g. curl, server-to-server) — allow.
+    // Disallowed origins get `allow: false`, not a thrown error — the cors
+    // package just omits the CORS headers (browser blocks it client-side)
+    // instead of surfacing a 500 with a stack trace.
+    callback(null, !origin || allowedOrigins.includes(origin));
+  },
   credentials: true,
 }));
 
@@ -79,12 +95,21 @@ app.use(express.json());
 app.use(cookieParser());
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
+// dashboardRoutes has a blanket requireAuth on everything under its '/api' mount
+// (dashboardRoutes.js:22) — since Express matches app.use() prefixes in
+// registration order, any route meant to be reached without auth (or with its
+// own separate auth) must be registered BEFORE the '/api' dashboardRoutes mount
+// below, or that blanket middleware intercepts it first.
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 
 // Convenience aliases for roles/branches (used by UserManagement dropdown)
 app.use('/api/roles', userRoutes);
 app.use('/api/branches', userRoutes);
+
+// Public contact form (marketing website — no auth). Must stay registered
+// before dashboardRoutes — see note above.
+app.use('/api/contact', contactRoutes);
 
 // Dashboard, profile, and all module CRUD routes
 app.use('/api', dashboardRoutes);

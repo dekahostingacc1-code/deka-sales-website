@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MapPin, Phone, Mail, Facebook, Send, CheckCircle } from 'lucide-react';
+import { MapPin, Phone, Mail, Facebook, Send, CheckCircle, AlertCircle } from 'lucide-react';
+import { submitContactForm } from '../services/contactService';
 
 const useReveal = () => {
   const ref = useRef(null);
@@ -21,15 +22,21 @@ const offices = [
 const Contact = () => {
   const [form, setForm]     = useState({ first_name: '', last_name: '', email: '', message: '' });
   const [status, setStatus] = useState('idle');
+  const [error, setError]   = useState('');
   const formRef             = useReveal();
   const officesRef          = useReveal();
 
   const handleChange = e => setForm({ ...form, [e.target.name]: e.target.value });
   const handleSubmit = async e => {
-    e.preventDefault(); setStatus('loading');
-    await new Promise(r => setTimeout(r, 800));
-    setStatus('success');
-    setForm({ first_name: '', last_name: '', email: '', message: '' });
+    e.preventDefault(); setStatus('loading'); setError('');
+    try {
+      await submitContactForm(form);
+      setStatus('success');
+      setForm({ first_name: '', last_name: '', email: '', message: '' });
+    } catch (err) {
+      setStatus('idle');
+      setError(err.message || 'Something went wrong. Please try again.');
+    }
   };
 
   return (
@@ -101,6 +108,12 @@ const Contact = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
+                {error && (
+                  <div className="flex items-start gap-3 px-5 py-4 bg-red-50 border-2 border-red-200 rounded-sm">
+                    <AlertCircle size={18} className="text-red mt-0.5 flex-shrink-0" />
+                    <p className="text-red text-base font-body">{error}</p>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   {[['first_name','First Name','Juan'], ['last_name','Last Name','Dela Cruz']].map(([name, label, ph]) => (
                     <div key={name}>
