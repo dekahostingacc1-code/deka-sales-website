@@ -26,6 +26,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import authRoutes from './authRoutes.js';
 import userRoutes from './userRoutes.js';
@@ -75,6 +76,7 @@ app.use(cors({
 }));
 
 app.use(express.json());
+app.use(cookieParser());
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
 app.use('/api/auth', authRoutes);

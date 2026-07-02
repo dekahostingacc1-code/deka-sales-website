@@ -7,14 +7,13 @@
  *   registerChatSocket(io);
  *
  * ── Authentication ────────────────────────────────────────────────────────────
- * Every socket connection must supply a valid JWT in the handshake:
- *   const socket = io('http://localhost:4000', {
- *     auth: { token: localStorage.getItem('token') }
- *   });
+ * The JWT lives in an httpOnly cookie set by POST /api/auth/login — the client
+ * just needs to connect with credentials enabled so the browser attaches it:
+ *   const socket = io('http://localhost:4000', { withCredentials: true });
  *
- * The Socket.IO middleware verifies this token using the same JWT_SECRET as
- * the REST API. Connections without a valid token are rejected before the
- * `connection` event fires.
+ * The Socket.IO middleware reads and verifies that cookie using the same
+ * JWT_SECRET as the REST API. Connections without a valid token are rejected
+ * before the `connection` event fires.
  *
  * ── Room naming ───────────────────────────────────────────────────────────────
  * Each conversation gets its own room: `conversation_<id>`
@@ -40,7 +39,9 @@
  */
 
 import jwt from 'jsonwebtoken';
+import { parseCookie } from 'cookie';
 import { pool } from './db.js';
+import { AUTH_COOKIE_NAME } from './cookieOptions.js';
 
 // Returns all user IDs who share at least one conversation with the given user.
 // Used to determine which clients to notify on connect / disconnect.
@@ -68,11 +69,17 @@ export function registerChatSocket(io) {
   // Runs synchronously before the `connection` event for every new socket.
   // Rejects the connection outright if the token is missing or invalid —
   // the client will receive a connect_error event with the reason.
+  //
+  // The JWT lives in the httpOnly auth cookie, not in socket.handshake.auth —
+  // the browser attaches it automatically to the handshake request as long as
+  // the client connects with `withCredentials: true`. Socket.IO doesn't parse
+  // cookies itself, so we parse the raw Cookie header here.
   io.use((socket, next) => {
-    const token = socket.handshake.auth?.token;
+    const cookies = parseCookie(socket.handshake.headers.cookie || '');
+    const token = cookies[AUTH_COOKIE_NAME];
 
     if (!token) {
-      return next(new Error('Authentication required. Provide a JWT in socket.handshake.auth.token'));
+      return next(new Error('Authentication required. No auth cookie present on the socket handshake.'));
     }
 
     try {

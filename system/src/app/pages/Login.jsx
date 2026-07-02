@@ -29,7 +29,8 @@ export function Login() {
 
     try {
       const data = await login(form.email.trim(), form.password);
-      localStorage.setItem('token', data.token);
+      // JWT is set as an httpOnly cookie by the backend — only the user profile
+      // (non-sensitive) is kept client-side, for immediate UI rendering.
       localStorage.setItem('user', JSON.stringify(data.user));
 
       // Always disconnect any existing socket before connecting a new one.

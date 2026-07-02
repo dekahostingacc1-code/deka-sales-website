@@ -1,10 +1,10 @@
 /**
  * authRoutes.js
- * POST /api/auth/login   — verify credentials, return JWT
- * POST /api/auth/logout  — client-side only (stateless JWT), acknowledged here
+ * POST /api/auth/login   — verify credentials, set JWT as an httpOnly cookie
+ * POST /api/auth/logout  — clear the auth cookie (JWT itself stays stateless)
  * GET  /api/auth/me      — return current user from DB
  *
- * Install: npm install bcrypt jsonwebtoken
+ * Install: npm install bcrypt jsonwebtoken cookie-parser
  */
 
 import express from 'express';
@@ -13,6 +13,7 @@ import jwt from 'jsonwebtoken';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
 import { loginLimiter } from './rateLimiters.js';
+import { AUTH_COOKIE_NAME, authCookieOptions } from './cookieOptions.js';
 
 const router = express.Router();
 
@@ -79,15 +80,17 @@ router.post('/login', loginLimiter, async (req, res) => {
       [user.id]
     );
 
-    // 7. Sign JWT
+    // 7. Sign JWT and set it as an httpOnly cookie — never exposed to frontend JS,
+    // so it can't be read/exfiltrated by an XSS payload the way localStorage can.
     const token = jwt.sign(
       { id: user.id, username: user.username, email: user.email, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: '8h' }
     );
 
+    res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
+
     return res.json({
-      token,
       user: { id: user.id, username: user.username, email: user.email, role: user.role },
     });
   } catch (err) {
@@ -97,9 +100,12 @@ router.post('/login', loginLimiter, async (req, res) => {
 });
 
 // ── POST /api/auth/logout ─────────────────────────────────────────────────────
-// JWT is stateless — actual invalidation happens client-side.
-// For true server-side invalidation, implement a token blacklist table.
+// JWT is stateless — the token itself stays valid until it expires. Clearing the
+// cookie removes the browser's only copy, which is enough for the normal logout
+// flow. For true server-side invalidation (e.g. a compromised token), implement
+// a token blacklist table.
 router.post('/logout', requireAuth, (req, res) => {
+  res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions());
   return res.json({ message: 'Logged out successfully.' });
 });
 

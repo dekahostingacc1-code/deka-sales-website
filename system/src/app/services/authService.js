@@ -9,12 +9,10 @@
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
 async function request(endpoint, options = {}) {
-  const token = localStorage.getItem('token');
-
   const res = await fetch(`${BASE_URL}${endpoint}`, {
+    credentials: 'include', // send the httpOnly auth cookie on cross-origin requests
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
     ...options,
@@ -29,7 +27,7 @@ async function request(endpoint, options = {}) {
   return data;
 }
 
-/** POST /auth/login — { email, password } → { token, user: { id, username, email, role } } */
+/** POST /auth/login — { email, password } → { user: { id, username, email, role } } (JWT set as httpOnly cookie) */
 export async function login(email, password) {
   return request('/auth/login', {
     method: 'POST',
@@ -37,12 +35,11 @@ export async function login(email, password) {
   });
 }
 
-/** POST /auth/logout */
+/** POST /auth/logout — clears the httpOnly auth cookie server-side */
 export async function logout() {
   try {
     await request('/auth/logout', { method: 'POST' });
   } finally {
-    localStorage.removeItem('token');
     localStorage.removeItem('user');
   }
 }

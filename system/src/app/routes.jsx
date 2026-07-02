@@ -25,15 +25,19 @@ function getUser() {
   catch { return null; }
 }
 
+// The JWT lives in an httpOnly cookie now — JS can't check it directly, so `user`
+// in localStorage only reflects the last known login state. The cookie is the
+// real gate: any API call with a missing/expired cookie 401s and the interceptor
+// in apiService.js clears `user` and redirects to /login.
 function RequireAuth({ children }) {
   const user = getUser();
-  if (!user || !localStorage.getItem('token')) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function RequireAdmin({ children }) {
   const user = getUser();
-  if (!user || !localStorage.getItem('token')) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (user.role !== 'admin' && user.role !== 'accounting') return <Navigate to="/" replace />;
   return children;
 }
@@ -41,7 +45,7 @@ function RequireAdmin({ children }) {
 // Allows admin AND accounting role — used for finance pages accessible to both.
 function RequireFinanceAccess({ children }) {
   const user = getUser();
-  if (!user || !localStorage.getItem('token')) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (user.role !== 'admin' && user.role !== 'accounting') return <Navigate to="/" replace />;
   return children;
 }

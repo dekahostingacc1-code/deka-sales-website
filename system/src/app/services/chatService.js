@@ -9,12 +9,12 @@
  * or pages are mounted simultaneously.
  *
  * ── Lifecycle ─────────────────────────────────────────────────────────────────
- *   Login  → connectSocket()     (called from Login.jsx after token is stored)
- *   Logout → disconnectSocket()  (called from Layout.jsx before token is cleared)
+ *   Login  → connectSocket()     (called from Login.jsx right after a successful login)
+ *   Logout → disconnectSocket()  (called from Layout.jsx before the auth cookie is cleared)
  *
- * connectSocket() is intentionally NOT called on module import. The token must
- * already be in localStorage when it is called, so it must run after a successful
- * login response.
+ * connectSocket() is intentionally NOT called on module import. The httpOnly
+ * auth cookie must already be set when it is called, so it must run after a
+ * successful login response.
  *
  * ── Socket URL ────────────────────────────────────────────────────────────────
  * Derived from VITE_API_URL by stripping the /api path segment.
@@ -79,11 +79,13 @@ function _on(event, callback) {
 
 /**
  * connectSocket — creates the Socket.IO connection and attaches base lifecycle
- * listeners. Must be called after the JWT token is stored in localStorage.
+ * listeners. Must be called after a successful login (so the httpOnly auth
+ * cookie is set).
  *
  * Safe to call multiple times — returns the existing socket if already connected.
  *
- * @returns {Socket|null} The socket instance, or null if no token is present.
+ * @returns {Socket} The socket instance. If the auth cookie is missing/expired,
+ * the server rejects the handshake and a `connect_error` event fires instead.
  */
 export function connectSocket() {
   // Already connected — reuse the existing socket.
@@ -92,16 +94,11 @@ export function connectSocket() {
     return socket;
   }
 
-  const token = localStorage.getItem('token');
-  if (!token) {
-    console.warn('[Chat] connectSocket() called but no token found in localStorage — aborting.');
-    return null;
-  }
-
   socket = io(SOCKET_URL, {
-    // The token is sent in the handshake payload and verified by the
-    // Socket.IO JWT middleware in chatSocket.js (server-side).
-    auth: { token },
+    // The auth cookie is httpOnly, so it can't be read here and passed in the
+    // handshake payload — withCredentials makes the browser attach it automatically.
+    // Verified server-side by the Socket.IO middleware in chatSocket.js.
+    withCredentials: true,
 
     // Skip HTTP long-polling and open a WebSocket immediately.
     // This avoids an extra round-trip and is safe since we control both ends.
