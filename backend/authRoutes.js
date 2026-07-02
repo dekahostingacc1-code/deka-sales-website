@@ -12,11 +12,13 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
+import { loginLimiter } from './rateLimiters.js';
 
 const router = express.Router();
 
 // ── POST /api/auth/login ──────────────────────────────────────────────────────
-router.post('/login', async (req, res) => {
+// loginLimiter throttles by IP before credentials are ever checked (Layer 1).
+router.post('/login', loginLimiter, async (req, res) => {
   const { email, password } = req.body;
 
   // Input validation

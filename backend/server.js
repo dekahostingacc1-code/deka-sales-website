@@ -41,6 +41,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+// Trust the first reverse-proxy hop (Railway/Render) so req.ip reflects the
+// real client IP from X-Forwarded-For instead of the proxy's own address.
+// Required for IP-based rate limiting (see rateLimiters.js) to work correctly.
+app.set('trust proxy', 1);
+
 // Wrap Express in a native http.Server.
 // Previously the server was created implicitly inside app.listen().
 // We need an explicit reference so Socket.IO can share the same port.
