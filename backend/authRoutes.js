@@ -1,0 +1,122 @@
+/**
+ * authRoutes.js
+ * POST /api/auth/login   — verify credentials, return JWT
+ * POST /api/auth/logout  — client-side only (stateless JWT), acknowledged here
+ * GET  /api/auth/me      — return current user from DB
+ *
+ * Install: npm install bcrypt jsonwebtoken
+ */
+
+import express from 'express';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import { pool } from './db.js';
+import { requireAuth } from './authMiddleware.js';
+
+const router = express.Router();
+
+// ── POST /api/auth/login ──────────────────────────────────────────────────────
+router.post('/login', async (req, res) => {
+  const { email, password } = req.body;
+
+  // Input validation
+  if (!email || !password) {
+    return res.status(400).json({ message: 'Email and password are required.' });
+  }
+
+  try {
+    // 1. Find user by email — parameterized query prevents SQL injection
+    const { rows } = await pool.query(
+      `SELECT u.id, u.username, u.email, u.password_hash, u.is_active,
+              u.failed_login_attempts, u.locked_until,
+              r.role_name AS role
+       FROM app_users u
+       JOIN roles r ON u.role_id = r.id
+       WHERE u.email = $1`,
+      [email.toLowerCase().trim()]
+    );
+
+    const user = rows[0];
+
+    // 2. User not found — use same error message to avoid user enumeration
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+
+    // 3. Check if account is locked
+    if (user.locked_until && new Date(user.locked_until) > new Date()) {
+      return res.status(403).json({
+        message: `Account locked. Try again after ${new Date(user.locked_until).toLocaleTimeString()}.`,
+      });
+    }
+
+    // 4. Check if account is active
+    if (!user.is_active) {
+      return res.status(403).json({ message: 'Account is inactive. Contact your administrator.' });
+    }
+
+    // 5. Verify password with bcrypt
+    const passwordMatch = await bcrypt.compare(password, user.password_hash);
+
+    if (!passwordMatch) {
+      // Increment failed login attempts
+      const attempts = (user.failed_login_attempts || 0) + 1;
+      const lockUntil = attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null; // lock 15 min after 5 fails
+
+      await pool.query(
+        `UPDATE app_users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3`,
+        [attempts, lockUntil, user.id]
+      );
+
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+
+    // 6. Reset failed attempts on success + update last_login
+    await pool.query(
+      `UPDATE app_users SET failed_login_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = $1`,
+      [user.id]
+    );
+
+    // 7. Sign JWT
+    const token = jwt.sign(
+      { id: user.id, username: user.username, email: user.email, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: '8h' }
+    );
+
+    return res.json({
+      token,
+      user: { id: user.id, username: user.username, email: user.email, role: user.role },
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    return res.status(500).json({ message: 'Internal server error.' });
+  }
+});
+
+// ── POST /api/auth/logout ─────────────────────────────────────────────────────
+// JWT is stateless — actual invalidation happens client-side.
+// For true server-side invalidation, implement a token blacklist table.
+router.post('/logout', requireAuth, (req, res) => {
+  return res.json({ message: 'Logged out successfully.' });
+});
+
+// ── GET /api/auth/me ──────────────────────────────────────────────────────────
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT u.id, u.username, u.email, u.is_active, u.last_login, r.role_name AS role
+       FROM app_users u
+       JOIN roles r ON u.role_id = r.id
+       WHERE u.id = $1`,
+      [req.user.id]
+    );
+    if (!rows[0]) return res.status(404).json({ message: 'User not found.' });
+    return res.json(rows[0]);
+  } catch (err) {
+    console.error('Get me error:', err);
+    return res.status(500).json({ message: 'Internal server error.' });
+  }
+});
+
+export default router;

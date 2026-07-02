@@ -1,0 +1,118 @@
+@import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-white text-gray-800 antialiased;
+    font-family: 'Source Sans 3', Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.75;
+  }
+  h1, h2, h3, h4, h5 {
+    font-family: 'Merriweather', Georgia, serif;
+    line-height: 1.2;
+  }
+  p { font-size: 17px; line-height: 1.75; }
+  a { text-underline-offset: 3px; }
+}
+
+@layer components {
+
+  /* ── Buttons — large tap targets, high contrast ── */
+  .btn-primary {
+    @apply bg-orange text-white font-body font-bold uppercase tracking-wide
+           px-8 py-4 text-base rounded-sm
+           transition-all duration-200
+           hover:bg-orange-dark active:scale-95
+           focus:outline-none focus:ring-4 focus:ring-orange/40;
+    min-height: 52px;
+  }
+  .btn-secondary {
+    @apply bg-white text-navy font-body font-bold uppercase tracking-wide
+           px-8 py-4 text-base rounded-sm border-2 border-white
+           transition-all duration-200
+           hover:bg-gray-50 hover:border-gray-200
+           focus:outline-none focus:ring-4 focus:ring-white/40;
+    min-height: 52px;
+  }
+  .btn-navy {
+    @apply bg-navy text-white font-body font-bold uppercase tracking-wide
+           px-8 py-4 text-base rounded-sm
+           transition-all duration-200
+           hover:bg-navy-light
+           focus:outline-none focus:ring-4 focus:ring-navy/40;
+    min-height: 52px;
+  }
+  .btn-red {
+    @apply bg-red text-white font-body font-bold uppercase tracking-wide
+           px-8 py-4 text-base rounded-sm
+           transition-all duration-200
+           hover:bg-red-light
+           focus:outline-none focus:ring-4 focus:ring-red/40;
+    min-height: 52px;
+  }
+  .btn-login {
+    @apply border-2 border-navy text-navy font-body font-bold uppercase tracking-wide
+           px-6 py-3 text-sm rounded-sm
+           transition-all duration-200
+           hover:bg-navy hover:text-white
+           focus:outline-none focus:ring-4 focus:ring-navy/30;
+    min-height: 48px;
+  }
+
+  /* ── Labels & titles ── */
+  .section-label {
+    @apply font-body font-bold uppercase tracking-widest text-sm text-orange;
+  }
+  .section-title {
+    @apply font-display font-bold text-navy;
+  }
+
+  /* ── Nav link ── */
+  .nav-link-item {
+    @apply font-body font-semibold text-base text-gray-700
+           hover:text-navy transition-colors duration-150
+           relative after:absolute after:bottom-[-3px] after:left-0
+           after:w-0 after:h-[3px] after:bg-orange
+           after:transition-all after:duration-200 hover:after:w-full;
+  }
+
+  /* ── Card ── */
+  .card {
+    @apply bg-white border border-gray-200 rounded-sm
+           hover:border-orange hover:shadow-lg
+           transition-all duration-300;
+  }
+}
+
+/* ── Scroll reveal ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+}
+.reveal.active { opacity: 1; transform: none; }
+
+/* ── Accent bar ── */
+.accent-bar {
+  display: block;
+  width: 56px;
+  height: 4px;
+  background: #e85d04;
+  border-radius: 2px;
+}
+
+/* ── Hero overlay ── */
+.hero-overlay {
+  background: linear-gradient(
+    to right,
+    rgba(6,15,36,0.92) 0%,
+    rgba(10,31,68,0.80) 50%,
+    rgba(10,31,68,0.40) 100%
+  );
+}

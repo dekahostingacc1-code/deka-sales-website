@@ -1,0 +1,99 @@
+/**
+ * server.js
+ * Express backend entry point.
+ *
+ * Install all backend dependencies:
+ *   npm install express pg bcrypt jsonwebtoken dotenv cors
+ *   npm install -D nodemon
+ *
+ * Add to backend package.json scripts:
+ *   "dev": "nodemon server.js"
+ *   "start": "node server.js"
+ *
+ * Also add "type": "module" to backend package.json for ES module imports.
+ *
+ * Backend .env file (create in /backend folder):
+ *   PORT=4000
+ *   DB_HOST=localhost
+ *   DB_PORT=5432
+ *   DB_NAME=dekadb
+ *   DB_USER=postgres
+ *   DB_PASSWORD=yourpassword
+ *   JWT_SECRET=replace_this_with_a_long_random_secret
+ *   FRONTEND_URL=http://localhost:5173
+ */
+import { createServer } from 'node:http';
+import express from 'express';
+import { Server as SocketIOServer } from 'socket.io';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import authRoutes from './authRoutes.js';
+import userRoutes from './userRoutes.js';
+import dashboardRoutes from './dashboardRoutes.js';
+import chatRoutes from './chatRoutes.js';
+import channelRoutes from './channelRoutes.js';
+import { registerChatSocket } from './chatSocket.js';
+import { registerChannelSocket } from './channelSocket.js';
+import { setIO } from './notificationHelper.js';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+// Wrap Express in a native http.Server.
+// Previously the server was created implicitly inside app.listen().
+// We need an explicit reference so Socket.IO can share the same port.
+const httpServer = createServer(app);
+
+// ── Socket.IO ──────────────────────────────────────────────────────────────────
+// Attach Socket.IO to the http server with the same CORS origin as the REST API.
+// The chat socket handlers (auth middleware + event listeners) live in chatSocket.js.
+const io = new SocketIOServer(httpServer, {
+  cors: {
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true,
+  },
+});
+
+registerChatSocket(io);
+registerChannelSocket(io);
+
+// Inject the io instance into the notification helper so it can emit
+// real-time events to connected users from within REST route handlers.
+setIO(io);
+
+// ── Express Middleware ─────────────────────────────────────────────────────────
+app.use(cors({
+  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  credentials: true,
+}));
+
+app.use(express.json());
+
+// ── Routes ─────────────────────────────────────────────────────────────────────
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+
+// Convenience aliases for roles/branches (used by UserManagement dropdown)
+app.use('/api/roles', userRoutes);
+app.use('/api/branches', userRoutes);
+
+// Dashboard, profile, and all module CRUD routes
+app.use('/api', dashboardRoutes);
+
+// Chat REST endpoints (conversation list, message history, read receipts)
+app.use('/api/chat', chatRoutes);
+
+// Channel + discussion REST endpoints
+app.use('/api/channels', channelRoutes);
+
+// Health check
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
+// ── Start ──────────────────────────────────────────────────────────────────────
+// httpServer.listen() instead of app.listen() — same port, Socket.IO included.
+httpServer.listen(PORT, () => {
+  console.log(`🚀 Backend running on http://localhost:${PORT}`);
+  console.log(`🔌 Socket.IO ready on ws://localhost:${PORT}`);
+});
