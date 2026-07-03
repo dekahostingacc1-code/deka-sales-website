@@ -41,8 +41,24 @@ import { setIO } from './notificationHelper.js';
 
 dotenv.config();
 
+// No fallback — there's no safe default for a signing secret, even locally.
+// Missing this should crash at boot, not fail silently on the first login
+// attempt (same reasoning as the DB_PASSWORD guard in db.js).
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET is not set. Check your .env file.');
+}
+
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// Unlike JWT_SECRET, FRONTEND_URL/WEBSITE_URL have safe, correct defaults for
+// local dev (below) — they only need to be required in production, where a
+// missing value would silently leave the CORS allow-list pointed at localhost
+// instead of the real deployed frontend, with no error, just requests that
+// never work.
+if (process.env.NODE_ENV === 'production' && (!process.env.FRONTEND_URL || !process.env.WEBSITE_URL)) {
+  throw new Error('FRONTEND_URL and WEBSITE_URL must be set in production. Check your environment configuration.');
+}
 
 // Two separate frontends call this API: the employee system app (needs
 // cookies for auth) and the public marketing website (contact form only,
