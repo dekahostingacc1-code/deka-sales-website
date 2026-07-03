@@ -27,6 +27,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import authRoutes from './authRoutes.js';
@@ -96,6 +97,11 @@ registerChannelSocket(io);
 setIO(io);
 
 // ── Express Middleware ─────────────────────────────────────────────────────────
+// helmet() defaults are fine here — this is a pure JSON API (no HTML pages
+// rendered by this server), so the default CSP/HSTS/etc. headers are just a
+// baseline hardening layer with nothing to conflict with.
+app.use(helmet());
+
 app.use(cors({
   origin(origin, callback) {
     // No origin header (e.g. curl, server-to-server) — allow.
