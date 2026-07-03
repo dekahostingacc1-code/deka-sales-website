@@ -111,6 +111,10 @@ app.use('/api/branches', userRoutes);
 // before dashboardRoutes — see note above.
 app.use('/api/contact', contactRoutes);
 
+// Health check — hosting platforms (Railway/Render) poll this to decide if the
+// instance is alive. Must stay registered before dashboardRoutes — see note above.
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
 // Dashboard, profile, and all module CRUD routes
 app.use('/api', dashboardRoutes);
 
@@ -119,9 +123,6 @@ app.use('/api/chat', chatRoutes);
 
 // Channel + discussion REST endpoints
 app.use('/api/channels', channelRoutes);
-
-// Health check
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 // ── Start ──────────────────────────────────────────────────────────────────────
 // httpServer.listen() instead of app.listen() — same port, Socket.IO included.

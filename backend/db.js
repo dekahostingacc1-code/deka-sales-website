@@ -19,6 +19,12 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// No fallback for the password — a missing .env should fail loudly at startup,
+// not silently connect (or fail to connect) with a guessable default.
+if (!process.env.DB_PASSWORD) {
+  throw new Error('DB_PASSWORD is not set. Check your .env file.');
+}
+
 const { Pool } = pg;
 
 export const pool = new Pool({
@@ -26,7 +32,7 @@ export const pool = new Pool({
   port:     parseInt(process.env.DB_PORT || '5432'),
   database: process.env.DB_NAME     || 'DekaDB',
   user:     process.env.DB_USER     || 'postgres',
-  password: process.env.DB_PASSWORD || 'admin',
+  password: process.env.DB_PASSWORD,
   max: 10,                 // max connections in pool
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 2000,
