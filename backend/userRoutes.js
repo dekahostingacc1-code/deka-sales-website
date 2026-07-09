@@ -16,6 +16,7 @@ import bcrypt from 'bcrypt';
 import { pool } from './db.js';
 import { requireAuth, requireAdmin } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
+import { createUserLimiter } from './rateLimiters.js';
 
 const router = express.Router();
 
@@ -79,7 +80,9 @@ router.get('/', async (req, res) => {
 });
 
 // ── POST /api/users ───────────────────────────────────────────────────────────
-router.post('/', async (req, res) => {
+// createUserLimiter runs after requireAuth/requireAdmin (router.use above) —
+// only counts against an authenticated admin's own budget, not public traffic.
+router.post('/', createUserLimiter, async (req, res) => {
   const { username, email, password, role_id, branch_ids = [], is_active = true } = req.body;
 
   // Validate inputs
