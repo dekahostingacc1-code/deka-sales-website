@@ -3,16 +3,26 @@
  * Shared API utility for all frontend calls.
  */
 
+import { ensureCsrfToken } from './csrfService';
+
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
-async function request(endpoint, options = {}) {
+async function request(endpoint, { skipCsrf, ...options } = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+
+  // Non-GET requests need the CSRF header (see csrfProtection.js on the backend).
+  if (method !== 'GET' && !skipCsrf) {
+    headers['X-CSRF-Token'] = await ensureCsrfToken();
+  }
+
   const res = await fetch(`${BASE_URL}${endpoint}`, {
     credentials: 'include', // send the httpOnly auth cookie on cross-origin requests
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
     ...options,
+    headers, // placed after ...options so it isn't clobbered by a raw options.headers
   });
 
   const data = await res.json().catch(() => ({}));

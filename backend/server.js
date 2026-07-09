@@ -20,6 +20,7 @@
  *   DB_USER=postgres
  *   DB_PASSWORD=yourpassword
  *   JWT_SECRET=replace_this_with_a_long_random_secret
+ *   CSRF_SECRET=replace_this_with_a_different_long_random_secret
  *   FRONTEND_URL=http://localhost:5173
  *   WEBSITE_URL=http://localhost:3000
  */
@@ -47,6 +48,11 @@ dotenv.config();
 // attempt (same reasoning as the DB_PASSWORD guard in db.js).
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET is not set. Check your .env file.');
+}
+
+// Same reasoning — signs the CSRF token (see csrfProtection.js), no safe default.
+if (!process.env.CSRF_SECRET) {
+  throw new Error('CSRF_SECRET is not set. Check your .env file.');
 }
 
 const app = express();
@@ -145,6 +151,20 @@ app.use('/api/chat', chatRoutes);
 
 // Channel + discussion REST endpoints
 app.use('/api/channels', channelRoutes);
+
+// ── Error handler ────────────────────────────────────────────────────────────
+// Catches errors passed via next(err) anywhere upstream (e.g. doubleCsrfProtection's
+// invalidCsrfTokenError) and returns clean JSON instead of Express's default HTML
+// error page, which dumps a full stack trace — including local file paths — in
+// non-production environments. Must be registered last (4-arg signature is what
+// tells Express this is an error handler, not regular middleware).
+app.use((err, req, res, next) => {
+  if (err.code === 'EBADCSRFTOKEN') {
+    return res.status(403).json({ message: 'Invalid or missing CSRF token. Please refresh and try again.' });
+  }
+  console.error('Unhandled error:', err);
+  return res.status(err.status || err.statusCode || 500).json({ message: 'Internal server error.' });
+});
 
 // ── Start ──────────────────────────────────────────────────────────────────────
 // httpServer.listen() instead of app.listen() — same port, Socket.IO included.

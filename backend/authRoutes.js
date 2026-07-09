@@ -14,6 +14,7 @@ import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
 import { loginLimiter } from './rateLimiters.js';
 import { AUTH_COOKIE_NAME, authCookieOptions } from './cookieOptions.js';
+import { doubleCsrfProtection } from './csrfProtection.js';
 
 const router = express.Router();
 
@@ -104,7 +105,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 // cookie removes the browser's only copy, which is enough for the normal logout
 // flow. For true server-side invalidation (e.g. a compromised token), implement
 // a token blacklist table.
-router.post('/logout', requireAuth, (req, res) => {
+router.post('/logout', requireAuth, doubleCsrfProtection, (req, res) => {
   res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions());
   return res.json({ message: 'Logged out successfully.' });
 });

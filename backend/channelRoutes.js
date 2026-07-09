@@ -29,9 +29,11 @@
 import { Router } from 'express';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
+import { doubleCsrfProtection } from './csrfProtection.js';
 
 const router = Router();
 router.use(requireAuth);
+router.use(doubleCsrfProtection);
 
 // ── Membership helper ──────────────────────────────────────────────────────────
 // Returns true if the user can access the given channel.

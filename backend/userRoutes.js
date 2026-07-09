@@ -17,11 +17,13 @@ import { pool } from './db.js';
 import { requireAuth, requireAdmin } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createUserLimiter, resetPasswordLimiter } from './rateLimiters.js';
+import { doubleCsrfProtection } from './csrfProtection.js';
 
 const router = express.Router();
 
 // Apply auth + admin guard to ALL routes in this file
 router.use(requireAuth, requireAdmin);
+router.use(doubleCsrfProtection);
 
 const SALT_ROUNDS = 12;
 

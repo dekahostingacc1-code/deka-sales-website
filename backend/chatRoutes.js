@@ -24,12 +24,14 @@
 import { Router } from 'express';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
+import { doubleCsrfProtection } from './csrfProtection.js';
 
 const router = Router();
 
 // Apply authentication to every route in this file.
-// Any request without a valid Bearer token gets a 401 before reaching a handler.
+// Any request without a valid auth cookie gets a 401 before reaching a handler.
 router.use(requireAuth);
+router.use(doubleCsrfProtection);
 
 // ── GET /api/chat/conversations ────────────────────────────────────────────────
 // Returns every conversation the current user belongs to.

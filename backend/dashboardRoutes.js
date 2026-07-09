@@ -18,9 +18,11 @@ import { requireAuth, requireAdmin, getBranchContext } from './authMiddleware.js
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
+import { doubleCsrfProtection } from './csrfProtection.js';
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(doubleCsrfProtection);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -30,6 +32,15 @@ function branchWhere(branchId, alias = '') {
   const col = alias ? `${alias}.branch_id` : 'branch_id';
   return branchId != null ? `AND ${col} = ${branchId}` : '';
 }
+
+// ── CSRF token ────────────────────────────────────────────────────────────────
+// Authenticated clients fetch the current token here (its value is only
+// readable by a CORS-allowed origin, since it comes back in the response
+// body) and echo it back as an X-CSRF-Token header on state-changing
+// requests. See csrfProtection.js for the full mechanism.
+router.get('/csrf-token', (req, res) => {
+  res.json({ csrfToken: req.csrfToken() });
+});
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 
