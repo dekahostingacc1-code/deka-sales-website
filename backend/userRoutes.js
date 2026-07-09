@@ -16,7 +16,7 @@ import bcrypt from 'bcrypt';
 import { pool } from './db.js';
 import { requireAuth, requireAdmin } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
-import { createUserLimiter } from './rateLimiters.js';
+import { createUserLimiter, resetPasswordLimiter } from './rateLimiters.js';
 
 const router = express.Router();
 
@@ -219,7 +219,7 @@ router.patch('/:id/deactivate', async (req, res) => {
 });
 
 // ── POST /api/users/:id/reset-password ───────────────────────────────────────
-router.post('/:id/reset-password', async (req, res) => {
+router.post('/:id/reset-password', resetPasswordLimiter, async (req, res) => {
   const { id } = req.params;
   const { password } = req.body;
 

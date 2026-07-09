@@ -17,6 +17,7 @@ import { pool } from './db.js';
 import { requireAuth, requireAdmin, getBranchContext } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
+import { changePasswordLimiter } from './rateLimiters.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -60,7 +61,7 @@ router.get('/profile', async (req, res) => {
 
 // ── Change Password ───────────────────────────────────────────────────────────
 
-router.put('/profile/change-password', async (req, res) => {
+router.put('/profile/change-password', changePasswordLimiter, async (req, res) => {
   const { current_password, new_password, confirm_password } = req.body;
   if (!current_password || !new_password || !confirm_password)
     return res.status(400).json({ message: 'All password fields are required.' });

@@ -19,7 +19,7 @@ import { logAudit } from './auditHelper.js';
 
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  limit: 10,                // 10 requests per IP per window
+  limit: 20,                // 20 requests per IP per window
   standardHeaders: true,    // adds RateLimit-* headers
   legacyHeaders: false,
   message: { message: 'Too many login attempts from this network. Please try again later.' },
@@ -67,6 +67,71 @@ export const createUserLimiter = rateLimit({
       description: `Account-creation rate limit exceeded for admin user ${req.user?.id ?? 'unknown'}`,
       performed_by_user_id: req.user?.id ?? null,
       metadata: { ip: req.ip, path: req.originalUrl },
+    });
+
+    const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime - Date.now()) / 1000);
+    res.set('Retry-After', String(retryAfterSeconds));
+    res.status(options.statusCode).json(options.message);
+  },
+});
+
+/**
+ * changePasswordLimiter — PUT /api/profile/change-password (self-service).
+ *
+ * This route requires the caller's current password to be verified via
+ * bcrypt.compare() before the change goes through (dashboardRoutes.js) —
+ * that verification step is a brute-forceable surface even under an
+ * already-authenticated session (e.g. a stolen cookie, or a shared/unlocked
+ * computer). Keyed by the acting user's own id, same reasoning as
+ * createUserLimiter.
+ */
+export const changePasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  limit: 5,                 // 5 attempts per user per hour
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id?.toString() ?? ipKeyGenerator(req.ip),
+  message: { message: 'Too many password change attempts. Please try again later.' },
+  handler: (req, res, next, options) => {
+    logAudit(pool, {
+      action: 'rate_limit_block',
+      category: 'security',
+      entity_type: 'app_users',
+      description: `Change-password rate limit exceeded for user ${req.user?.id ?? 'unknown'}`,
+      performed_by_user_id: req.user?.id ?? null,
+      metadata: { ip: req.ip, path: req.originalUrl },
+    });
+
+    const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime - Date.now()) / 1000);
+    res.set('Retry-After', String(retryAfterSeconds));
+    res.status(options.statusCode).json(options.message);
+  },
+});
+
+/**
+ * resetPasswordLimiter — POST /api/users/:id/reset-password (admin action).
+ *
+ * Same defense-in-depth reasoning as createUserLimiter: this route is already
+ * behind requireAuth + requireAdmin (userRoutes.js:23), so this guards
+ * against one compromised or automated admin session mass-resetting other
+ * users' passwords, not public/unauthenticated abuse. Keyed by the acting
+ * admin's id.
+ */
+export const resetPasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  limit: 5,                 // 5 resets per admin per hour
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id?.toString() ?? ipKeyGenerator(req.ip),
+  message: { message: 'Too many password reset attempts. Please try again later.' },
+  handler: (req, res, next, options) => {
+    logAudit(pool, {
+      action: 'rate_limit_block',
+      category: 'security',
+      entity_type: 'app_users',
+      description: `Admin password-reset rate limit exceeded for admin user ${req.user?.id ?? 'unknown'}`,
+      performed_by_user_id: req.user?.id ?? null,
+      metadata: { ip: req.ip, path: req.originalUrl, target_user_id: req.params?.id },
     });
 
     const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime - Date.now()) / 1000);
