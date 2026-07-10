@@ -19,6 +19,9 @@ import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
+import { validate } from './middleware/validate.js';
+import { idParamSchema } from './schemas/common.js';
+import { orderCreateSchema, orderUpdateSchema } from './schemas/ordersSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -672,27 +675,22 @@ router.get('/orders', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/orders', async (req, res) => {
+router.post('/orders', validate(orderCreateSchema, 'body'), async (req, res) => {
   const { ref, platform, vendor, items, qty, unit, total_cost, order_date, est_delivery, status, tracking } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!items?.trim()) return res.status(400).json({ message: 'Items description is required.' });
-  if (!qty || isNaN(Number(qty))) return res.status(400).json({ message: 'Valid quantity is required.' });
-  if (!total_cost || isNaN(Number(total_cost))) return res.status(400).json({ message: 'Valid total cost is required.' });
-  if (!order_date || !isValidDate(order_date)) return res.status(400).json({ message: 'Valid order date is required.' });
 
   const { branchId } = await getBranchContext(req);
   try {
     const { rows } = await pool.query(
       `INSERT INTO orders (ref,platform,vendor,items,qty,unit,total_cost,order_date,est_delivery,status,tracking,created_by_user_id,branch_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-      [ref.trim(), platform||null, vendor||null, items.trim(), Number(qty), unit||null, Number(total_cost), order_date, est_delivery||null, status||'processing', tracking||null, req.user.id, branchId]
+      [ref, platform||null, vendor||null, items, qty, unit||null, total_cost, order_date, est_delivery||null, status||'processing', tracking||null, req.user.id, branchId]
     );
     logAudit(pool, {
       action: 'create', category: 'order',
       entity_type: 'orders', entity_id: rows[0].id,
-      description: `Created order ${ref.trim()}`,
+      description: `Created order ${ref}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), status: status || 'processing', total_cost: Number(total_cost) },
+      metadata: { ref, status: status || 'processing', total_cost },
     });
     return res.status(201).json(rows[0]);
   } catch (err) {
@@ -701,13 +699,13 @@ router.post('/orders', async (req, res) => {
   }
 });
 
-router.put('/orders/:id', async (req, res) => {
+router.put('/orders/:id', validate(idParamSchema, 'params'), validate(orderUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, platform, vendor, items, qty, unit, total_cost, order_date, est_delivery, status, tracking } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE orders SET ref=$1,platform=$2,vendor=$3,items=$4,qty=$5,unit=$6,total_cost=$7,order_date=$8,est_delivery=$9,status=$10,tracking=$11 WHERE id=$12 RETURNING *`,
-      [ref, platform||null, vendor||null, items, Number(qty), unit||null, Number(total_cost), order_date, est_delivery||null, status, tracking||null, id]
+      [ref, platform||null, vendor||null, items, qty, unit||null, total_cost, order_date, est_delivery||null, status, tracking||null, id]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     logAudit(pool, {
