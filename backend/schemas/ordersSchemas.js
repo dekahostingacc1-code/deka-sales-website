@@ -13,6 +13,10 @@ export const orderCreateSchema = z.object({
   est_delivery: z.string().trim().optional().nullable(),
   status: z.string().trim().optional(),
   tracking: z.string().trim().optional().nullable(),
+  // Shape-only check. Required-for-admins/ignored-for-non-admins is a
+  // role-dependent rule Zod can't express here — enforced by
+  // resolveWriteBranchId() in the route handler instead.
+  branch_id: z.coerce.number().int().positive().optional(),
 });
 
 // Not .partial(): the PUT handler does a full-column SQL SET, so it already

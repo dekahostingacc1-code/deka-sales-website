@@ -57,3 +57,38 @@ export async function getBranchContext(req) {
 
   return { branchId: firstBranch?.branch_id || null, isAdmin, branchIds, branchRow: firstBranch };
 }
+
+/**
+ * resolveWriteBranchId — resolves the exact branch_id a new record must be
+ * written under. Unlike getBranchContext (read-scoping, null = "all branches"
+ * allowed), a write must always resolve to exactly one concrete, active branch
+ * or fail.
+ *
+ * Non-admin: DB-assigned branch only (user_branches) — clientBranchId is
+ * ignored entirely, since non-admins must not be able to pick their branch.
+ * Admin: no DB-assigned branch exists, so it must come from the client —
+ * validated as a real, active branches row, not just checked for presence.
+ */
+export async function resolveWriteBranchId(req, clientBranchId) {
+  const isAdmin = req.user.role === 'admin';
+
+  if (!isAdmin) {
+    const { rows } = await pool.query(
+      `SELECT branch_id FROM user_branches WHERE user_id = $1 ORDER BY branch_id LIMIT 1`,
+      [req.user.id]
+    );
+    if (!rows[0]) return { branchId: null, error: 'No branch assigned to this account.' };
+    return { branchId: rows[0].branch_id, error: null };
+  }
+
+  const parsed = Number(clientBranchId);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return { branchId: null, error: 'A valid branch must be selected.' };
+  }
+  const { rows } = await pool.query(
+    `SELECT id FROM branches WHERE id = $1 AND is_active = true`,
+    [parsed]
+  );
+  if (!rows[0]) return { branchId: null, error: 'Selected branch is invalid or inactive.' };
+  return { branchId: parsed, error: null };
+}

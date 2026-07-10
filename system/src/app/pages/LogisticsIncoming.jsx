@@ -4,7 +4,7 @@ import { Search, Plus, X, Package, Warehouse, ShoppingCart, AlertTriangle, Alert
 import { StatusBadge } from '../components/StatusBadge';
 import { StatusLogBadge } from '../components/StatusLogBadge';
 import { EditRequestModal } from '../components/EditRequestModal';
-import { fetchOrders, createOrder, updateOrder, fetchDeliveries, createDelivery, updateDelivery, fetchIncomingShipments, updateShipment } from '../services/apiService';
+import { fetchOrders, createOrder, updateOrder, fetchDeliveries, createDelivery, updateDelivery, fetchIncomingShipments, updateShipment, fetchMyBranches } from '../services/apiService';
 import { formatDate } from '../services/dateUtils';
 
 const platforms = ['Alibaba', 'Shopee', 'Lazada', 'Amazon', 'Direct Order'];
@@ -54,6 +54,14 @@ export function LogisticsIncoming() {
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // Non-admin's fixed DB-assigned branch, fetched once — not sourced from
+  // localStorage, since the branch switcher doesn't actually gate by role
+  // and could show a branch the user merely browsed to, not their real one.
+  const [myBranch, setMyBranch] = useState(null);
+  // Branch snapshot for the currently open modal — captured once when the
+  // modal opens (see the "New Order" button below) and never re-read from
+  // localStorage/myBranch afterward, so display and submitted value can't diverge.
+  const [modalBranch, setModalBranch] = useState(null);
 
   useEffect(() => {
     Promise.allSettled([fetchOrders(), fetchDeliveries(), fetchIncomingShipments()]).then(([o, d, sh]) => {
@@ -65,6 +73,14 @@ export function LogisticsIncoming() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!isAdmin) {
+      fetchMyBranches().then(rows => {
+        if (rows[0]) setMyBranch({ id: rows[0].id, name: rows[0].branch_name });
+      }).catch(() => {});
+    }
+  }, [isAdmin]);
+
   const handleField = (e) => setForm(p => ({ ...p, [e.target.name]: e.target.value }));
 
   const handleSubmit = async () => {
@@ -74,10 +90,16 @@ export function LogisticsIncoming() {
     if (!form.qty || isNaN(Number(form.qty))) return setError('Valid quantity is required.');
     if (!form.total_cost || isNaN(Number(form.total_cost))) return setError('Valid total cost is required.');
     if (!form.order_date) return setError('Order date is required.');
+    if (!modalBranch?.id) return setError('No branch selected. Close and reopen this form.');
     setSubmitting(true);
     try {
-      const created = await createOrder({ ...form, qty: Number(form.qty), total_cost: Number(form.total_cost) });
-      setOrders(p => [created, ...p]);
+      const created = await createOrder({ ...form, qty: Number(form.qty), total_cost: Number(form.total_cost), branch_id: modalBranch.id });
+      // Match the server's ORDER BY order_date DESC, id DESC so the new row
+      // lands in the same position here as it will after a refetch.
+      setOrders(p => [created, ...p].sort((a, b) => {
+        const dateDiff = new Date(b.order_date) - new Date(a.order_date);
+        return dateDiff !== 0 ? dateDiff : b.id - a.id;
+      }));
       setShowModal(false);
       setForm(emptyForm);
     } catch (err) {
@@ -169,7 +191,16 @@ export function LogisticsIncoming() {
                 style={{ fontSize: '13px', width: '200px' }} />
             </div>
             {activeTab === 'orders' && (
-              <button onClick={() => { setShowModal(true); setError(''); setForm(emptyForm); }}
+              <button onClick={() => {
+                  setShowModal(true);
+                  setError('');
+                  setForm(emptyForm);
+                  setModalBranch(
+                    isAdmin
+                      ? { id: localStorage.getItem('active_branch_id'), name: localStorage.getItem('active_branch_name') || 'Unknown branch' }
+                      : myBranch
+                  );
+                }}
                 className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
                 style={{ fontSize: '13px', fontWeight: 500 }}>
                 <Plus className="w-3.5 h-3.5" /> New Order
@@ -353,6 +384,12 @@ export function LogisticsIncoming() {
                   <p className="text-red-700" style={{ fontSize: '13px' }}>{error}</p>
                 </div>
               )}
+              <div>
+                <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Branch</label>
+                <div className="w-full px-3 py-2.5 border border-slate-200 rounded-lg bg-slate-100 text-slate-700" style={{ fontSize: '13px' }}>
+                  {modalBranch?.name || '—'}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Ref # *</label>

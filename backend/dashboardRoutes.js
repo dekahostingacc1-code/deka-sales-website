@@ -14,7 +14,7 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { requireAuth, requireAdmin, getBranchContext } from './authMiddleware.js';
+import { requireAuth, requireAdmin, getBranchContext, resolveWriteBranchId } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
@@ -669,16 +669,17 @@ router.get('/orders', async (req, res) => {
     const { branchId } = await getBranchContext(req);
     const bw = branchId != null ? `WHERE branch_id = ${branchId}` : '';
     const { rows } = await pool.query(
-      `SELECT o.*, u.username AS creator_username FROM orders o LEFT JOIN app_users u ON o.created_by_user_id = u.id ${bw} ORDER BY order_date DESC`
+      `SELECT o.*, u.username AS creator_username FROM orders o LEFT JOIN app_users u ON o.created_by_user_id = u.id ${bw} ORDER BY order_date DESC, id DESC`
     );
     return res.json(rows);
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
 router.post('/orders', validate(orderCreateSchema, 'body'), async (req, res) => {
-  const { ref, platform, vendor, items, qty, unit, total_cost, order_date, est_delivery, status, tracking } = req.body;
+  const { ref, platform, vendor, items, qty, unit, total_cost, order_date, est_delivery, status, tracking, branch_id } = req.body;
 
-  const { branchId } = await getBranchContext(req);
+  const { branchId, error: branchError } = await resolveWriteBranchId(req, branch_id);
+  if (branchError) return res.status(400).json({ message: branchError });
   try {
     const { rows } = await pool.query(
       `INSERT INTO orders (ref,platform,vendor,items,qty,unit,total_cost,order_date,est_delivery,status,tracking,created_by_user_id,branch_id)
