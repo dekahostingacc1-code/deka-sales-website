@@ -136,6 +136,44 @@ export const editRequestDataSchemas = {
   invoices: invoicesEditData,
 };
 
+// True if proposed_data, once normalized through the same schema/coercion
+// used to validate it, is identical to original_data for every key
+// proposed_data actually contains. Used to reject no-op edit requests before
+// they ever enter the approval queue.
+//
+// Compares against a *normalized* original_data, not the raw value the
+// client sent — proposed_data has already been through schema coercion
+// (e.g. "5000" -> 5000 for numeric fields like orders.qty or
+// disbursements.amount). Comparing coerced proposed_data against raw
+// original_data would treat every untouched numeric field as "changed" and
+// let no-ops straight through undetected — the opposite of the intent here.
+// Only proposed_data's keys are narrowed out of original_data and re-parsed
+// (not all of original_data) so this never trips the per-table .strict()
+// check on a key outside the diff — those keys are already known-valid,
+// since proposed_data itself just passed validation with that exact set.
+//
+// If original_data can't be normalized (e.g. a pre-existing DB row doesn't
+// satisfy today's schema — a value that predates a rule tightened later),
+// the comparison is skipped and the request is treated as a real change
+// rather than blocked. This check should never be the reason a legitimate
+// edit gets rejected.
+export function isNoOpEditRequest(tableName, proposedData, originalData) {
+  const schema = editRequestDataSchemas[tableName];
+  if (!schema) return false;
+
+  const proposedKeys = Object.keys(proposedData);
+  const narrowedOriginal = {};
+  for (const key of proposedKeys) {
+    if (key in originalData) narrowedOriginal[key] = originalData[key];
+  }
+
+  const result = schema.safeParse(narrowedOriginal);
+  if (!result.success) return false;
+
+  const normalizedOriginal = result.data;
+  return proposedKeys.every((key) => proposedData[key] === normalizedOriginal[key]);
+}
+
 const originalDataSchema = z.record(z.string(), z.unknown()).refine(
   (obj) => Object.keys(obj).length > 0,
   { message: 'Original data is required.' }

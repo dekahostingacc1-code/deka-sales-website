@@ -22,7 +22,10 @@ import { doubleCsrfProtection } from './csrfProtection.js';
 import { validate } from './middleware/validate.js';
 import { idParamSchema } from './schemas/common.js';
 import { orderCreateSchema, orderUpdateSchema } from './schemas/ordersSchemas.js';
-import { editRequestCreateSchema, editRequestDataSchemas } from './schemas/editRequestSchemas.js';
+import { editRequestCreateSchema, editRequestDataSchemas, isNoOpEditRequest } from './schemas/editRequestSchemas.js';
+import { disbursementCreateSchema, disbursementUpdateSchema } from './schemas/disbursementsSchemas.js';
+import { transactionCreateSchema, transactionUpdateSchema } from './schemas/transactionsSchemas.js';
+import { invoiceCreateSchema, invoiceUpdateSchema } from './schemas/invoicesSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -362,6 +365,13 @@ router.get('/edit-requests', async (req, res) => {
 
 router.post('/edit-requests', validate(editRequestCreateSchema, 'body'), async (req, res) => {
   const { table_name, record_id, proposed_data, original_data } = req.body;
+
+  if (isNoOpEditRequest(table_name, proposed_data, original_data)) {
+    return res.status(400).json({
+      code: 'NO_CHANGES',
+      message: 'No changes detected — nothing to submit.',
+    });
+  }
 
   try {
     const { rows } = await pool.query(
@@ -1078,29 +1088,22 @@ router.get('/disbursements', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/disbursements', async (req, res) => {
+router.post('/disbursements', validate(disbursementCreateSchema, 'body'), async (req, res) => {
   const { ref, requested_by, dept, purpose, amount, date_requested, date_disbursed, status, category, account } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!requested_by?.trim()) return res.status(400).json({ message: 'Requested by is required.' });
-  if (!dept?.trim()) return res.status(400).json({ message: 'Department is required.' });
-  if (!purpose?.trim()) return res.status(400).json({ message: 'Purpose is required.' });
-  if (!amount || isNaN(Number(amount))) return res.status(400).json({ message: 'Valid amount is required.' });
-  if (!date_requested || !isValidDate(date_requested)) return res.status(400).json({ message: 'Valid date is required.' });
-  if (!category?.trim()) return res.status(400).json({ message: 'Category is required.' });
   const { branchId } = await getBranchContext(req);
   try {
     const { rows } = await pool.query(
       `INSERT INTO disbursements (ref,requested_by,dept,purpose,amount,date_requested,date_disbursed,status,category,account,created_by_user_id,branch_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [ref.trim(), requested_by.trim(), dept.trim(), purpose.trim(), Number(amount), date_requested,
-       date_disbursed&&isValidDate(date_disbursed)?date_disbursed:null, status||'pending', category.trim(), account||null, req.user.id, branchId]
+      [ref, requested_by, dept, purpose, amount, date_requested,
+       date_disbursed||null, status||'pending', category, account||null, req.user.id, branchId]
     );
     logAudit(pool, {
       action: 'create', category: 'disbursement',
       entity_type: 'disbursements', entity_id: rows[0].id,
-      description: `Created disbursement ${ref.trim()} — ${purpose.trim()}`,
+      description: `Created disbursement ${ref} — ${purpose}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), amount: Number(amount), status: status || 'pending', category: category.trim() },
+      metadata: { ref, amount, status: status || 'pending', category },
     });
     return res.status(201).json(rows[0]);
   } catch (err) {
@@ -1109,13 +1112,13 @@ router.post('/disbursements', async (req, res) => {
   }
 });
 
-router.put('/disbursements/:id', async (req, res) => {
+router.put('/disbursements/:id', validate(idParamSchema, 'params'), validate(disbursementUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, requested_by, dept, purpose, amount, date_requested, date_disbursed, status, category, account } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE disbursements SET ref=$1,requested_by=$2,dept=$3,purpose=$4,amount=$5,date_requested=$6,date_disbursed=$7,status=$8,category=$9,account=$10 WHERE id=$11 RETURNING *`,
-      [ref, requested_by, dept, purpose, Number(amount), date_requested, date_disbursed&&isValidDate(date_disbursed)?date_disbursed:null, status, category, account||null, id]
+      [ref, requested_by, dept, purpose, amount, date_requested, date_disbursed||null, status, category, account||null, id]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     // When funds are disbursed, advance the linked fund-request material_request to 'approved'
@@ -1130,10 +1133,10 @@ router.put('/disbursements/:id', async (req, res) => {
       action: status === 'disbursed' ? 'approve' : 'update', category: 'disbursement',
       entity_type: 'disbursements', entity_id: Number(id),
       description: status === 'disbursed'
-        ? `Disbursed funds for ${ref} — Php ${Number(amount).toLocaleString()}`
+        ? `Disbursed funds for ${ref} — Php ${amount.toLocaleString()}`
         : `Updated disbursement ${ref} → status: ${status}`,
       performed_by_user_id: req.user.id, branch_id: rows[0].branch_id,
-      metadata: { ref, amount: Number(amount), status },
+      metadata: { ref, amount, status },
     });
 
     // Notify the disbursement creator when funds are disbursed
@@ -1165,26 +1168,20 @@ router.get('/transactions', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/transactions', async (req, res) => {
+router.post('/transactions', validate(transactionCreateSchema, 'body'), async (req, res) => {
   const { ref, date, description, category, type, amount, status } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!date || !isValidDate(date)) return res.status(400).json({ message: 'Valid date is required.' });
-  if (!description?.trim()) return res.status(400).json({ message: 'Description is required.' });
-  if (!category?.trim()) return res.status(400).json({ message: 'Category is required.' });
-  if (!['income','expense'].includes(type)) return res.status(400).json({ message: 'Type must be income or expense.' });
-  if (!amount || isNaN(Number(amount))) return res.status(400).json({ message: 'Valid amount is required.' });
   const { branchId } = await getBranchContext(req);
   try {
     const { rows } = await pool.query(
       `INSERT INTO transactions (ref,date,description,category,type,amount,status,created_by_user_id,branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [ref.trim(), date, description.trim(), category.trim(), type, Number(amount), status||'completed', req.user.id, branchId]
+      [ref, date, description, category, type, amount, status||'completed', req.user.id, branchId]
     );
     logAudit(pool, {
       action: 'create', category: 'transaction',
       entity_type: 'transactions', entity_id: rows[0].id,
-      description: `Created ${type} transaction ${ref.trim()} — Php ${Number(amount).toLocaleString()}`,
+      description: `Created ${type} transaction ${ref} — Php ${amount.toLocaleString()}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), type, amount: Number(amount), category: category.trim() },
+      metadata: { ref, type, amount, category },
     });
     return res.status(201).json(rows[0]);
   } catch (err) {
@@ -1193,13 +1190,13 @@ router.post('/transactions', async (req, res) => {
   }
 });
 
-router.put('/transactions/:id', async (req, res) => {
+router.put('/transactions/:id', validate(idParamSchema, 'params'), validate(transactionUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, date, description, category, type, amount, status } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE transactions SET ref=$1,date=$2,description=$3,category=$4,type=$5,amount=$6,status=$7 WHERE id=$8 RETURNING *`,
-      [ref, date, description, category, type, Number(amount), status, id]
+      [ref, date, description, category, type, amount, status, id]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     logAudit(pool, {
@@ -1207,7 +1204,7 @@ router.put('/transactions/:id', async (req, res) => {
       entity_type: 'transactions', entity_id: Number(id),
       description: `Updated transaction ${ref} → status: ${status}`,
       performed_by_user_id: req.user.id, branch_id: rows[0].branch_id,
-      metadata: { ref, type, amount: Number(amount), status },
+      metadata: { ref, type, amount, status },
     });
     return res.json(rows[0]);
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
@@ -1227,17 +1224,8 @@ router.get('/invoices', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/invoices', async (req, res) => {
-  const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method, items = [] } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!client?.trim()) return res.status(400).json({ message: 'Client is required.' });
-  if (!address?.trim()) return res.status(400).json({ message: 'Address is required.' });
-  if (!subtotal || isNaN(Number(subtotal))) return res.status(400).json({ message: 'Valid subtotal is required.' });
-  if (!tax || isNaN(Number(tax))) return res.status(400).json({ message: 'Valid tax is required.' });
-  if (!total || isNaN(Number(total))) return res.status(400).json({ message: 'Valid total is required.' });
-  if (!issue_date || !isValidDate(issue_date)) return res.status(400).json({ message: 'Valid issue date is required.' });
-  if (!due_date || !isValidDate(due_date)) return res.status(400).json({ message: 'Valid due date is required.' });
-  if (items.length === 0) return res.status(400).json({ message: 'At least one invoice item is required.' });
+router.post('/invoices', validate(invoiceCreateSchema, 'body'), async (req, res) => {
+  const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method, items } = req.body;
   const { branchId } = await getBranchContext(req);
 
   const dbClient = await pool.connect();
@@ -1246,14 +1234,14 @@ router.post('/invoices', async (req, res) => {
     const { rows } = await dbClient.query(
       `INSERT INTO invoices (ref,client,address,subtotal,tax,total,issue_date,due_date,paid_date,status,payment_method,created_by_user_id,branch_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-      [ref.trim(), client.trim(), address.trim(), Number(subtotal), Number(tax), Number(total),
-       issue_date, due_date, paid_date&&isValidDate(paid_date)?paid_date:null, status||'unpaid', payment_method||null, req.user.id, branchId]
+      [ref, client, address, subtotal, tax, total,
+       issue_date, due_date, paid_date||null, status||'unpaid', payment_method||null, req.user.id, branchId]
     );
     const newId = rows[0].id;
     for (const item of items) {
       await dbClient.query(
         `INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,total) VALUES ($1,$2,$3,$4,$5)`,
-        [newId, item.description, Number(item.quantity), Number(item.unit_price), Number(item.total)]
+        [newId, item.description, item.quantity, item.unit_price, item.total]
       );
     }
     await dbClient.query('COMMIT');
@@ -1261,9 +1249,9 @@ router.post('/invoices', async (req, res) => {
     logAudit(pool, {
       action: 'create', category: 'invoice',
       entity_type: 'invoices', entity_id: newId,
-      description: `Created invoice ${ref.trim()} for ${client.trim()} — Php ${Number(total).toLocaleString()}`,
+      description: `Created invoice ${ref} for ${client} — Php ${total.toLocaleString()}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), client: client.trim(), total: Number(total), status: status || 'unpaid' },
+      metadata: { ref, client, total, status: status || 'unpaid' },
     });
     return res.status(201).json({ ...rows[0], items: itemRows });
   } catch (err) {
@@ -1273,13 +1261,13 @@ router.post('/invoices', async (req, res) => {
   } finally { dbClient.release(); }
 });
 
-router.put('/invoices/:id', async (req, res) => {
+router.put('/invoices/:id', validate(idParamSchema, 'params'), validate(invoiceUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE invoices SET ref=$1,client=$2,address=$3,subtotal=$4,tax=$5,total=$6,issue_date=$7,due_date=$8,paid_date=$9,status=$10,payment_method=$11 WHERE id=$12 RETURNING *`,
-      [ref, client, address, Number(subtotal), Number(tax), Number(total), issue_date, due_date, paid_date||null, status, payment_method||null, id]
+      [ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date||null, status, payment_method||null, id]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     logAudit(pool, {
@@ -1287,7 +1275,7 @@ router.put('/invoices/:id', async (req, res) => {
       entity_type: 'invoices', entity_id: Number(id),
       description: `Updated invoice ${ref} → status: ${status}`,
       performed_by_user_id: req.user.id, branch_id: rows[0].branch_id,
-      metadata: { ref, status, total: Number(total) },
+      metadata: { ref, status, total },
     });
     return res.json(rows[0]);
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
