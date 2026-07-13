@@ -22,6 +22,7 @@ import { doubleCsrfProtection } from './csrfProtection.js';
 import { validate } from './middleware/validate.js';
 import { idParamSchema } from './schemas/common.js';
 import { orderCreateSchema, orderUpdateSchema } from './schemas/ordersSchemas.js';
+import { editRequestCreateSchema, editRequestDataSchemas } from './schemas/editRequestSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -359,12 +360,8 @@ router.get('/edit-requests', async (req, res) => {
   }
 });
 
-router.post('/edit-requests', async (req, res) => {
+router.post('/edit-requests', validate(editRequestCreateSchema, 'body'), async (req, res) => {
   const { table_name, record_id, proposed_data, original_data } = req.body;
-  const allowed = ['orders','deliveries','shipments','material_requests','disbursements','transactions','invoices'];
-  if (!allowed.includes(table_name)) return res.status(400).json({ message: 'Invalid table name.' });
-  if (!record_id) return res.status(400).json({ message: 'Record ID is required.' });
-  if (!proposed_data || !original_data) return res.status(400).json({ message: 'Proposed and original data are required.' });
 
   try {
     const { rows } = await pool.query(
@@ -402,10 +399,18 @@ router.put('/edit-requests/:id', requireAdmin, async (req, res) => {
     );
 
     if (action === 'approve') {
-      const proposed = er.proposed_data;
-      const allowed = ['orders','deliveries','shipments','material_requests','disbursements','transactions','invoices'];
-      if (allowed.includes(er.table_name)) {
-        const keys = Object.keys(proposed).filter(k => k !== 'id');
+      const dataSchema = editRequestDataSchemas[er.table_name];
+      if (dataSchema) {
+        // Defense-in-depth: re-validate the stored proposed_data against the
+        // same per-table allowlist used at submission, immediately before it
+        // becomes a SET clause. Covers any future path that could populate
+        // edit_requests without going through POST /edit-requests.
+        const result = dataSchema.safeParse(er.proposed_data);
+        if (!result.success) {
+          throw new Error(`Stored proposed_data for edit request ${id} failed re-validation: ${result.error.message}`);
+        }
+        const proposed = result.data;
+        const keys = Object.keys(proposed);
         const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
         const vals = keys.map(k => (proposed[k] === '' ? null : proposed[k]));
         await client.query(
