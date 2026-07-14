@@ -1523,15 +1523,29 @@ router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
       return res.status(409).json({ message: 'Request has already been reviewed.' });
     }
 
-    const { rows } = await pool.query(
-      `UPDATE incoming_requests
-       SET status = $1, review_note = $2, reviewed_by_user_id = $3, reviewed_at = NOW()
-       WHERE id = $4 RETURNING *`,
-      [action, note || null, req.user.id, req.params.id]
-    );
+    let updatedRow;
 
-    // If approved, insert into the correct module table using module-specific logic
-    if (action === 'approved') {
+    if (action === 'rejected') {
+      // No module-specific writes for a rejection — a plain status update is
+      // sufficient and needs no transaction.
+      const { rows } = await pool.query(
+        `UPDATE incoming_requests
+         SET status = $1, review_note = $2, reviewed_by_user_id = $3, reviewed_at = NOW()
+         WHERE id = $4 RETURNING *`,
+        [action, note || null, req.user.id, req.params.id]
+      );
+      updatedRow = rows[0];
+    } else {
+      // action === 'approved' — the status update and the module-specific
+      // business write must succeed or fail together. Previously the status
+      // update ran on a separate, already-committed pool.query() before this
+      // block, so a failure in the module INSERT (caught below) still left
+      // the request marked 'approved' with a 200 response, even though the
+      // actual business data was rolled back — reporting success on a write
+      // that never happened. Moving the status update onto the same
+      // transaction client fixes that: if anything below throws, ROLLBACK
+      // undoes the status change too, and the client gets an error instead
+      // of a false "approved".
       const d        = existing[0].request_data;
       const mod      = existing[0].module;
       const branchId = existing[0].branch_id;
@@ -1540,6 +1554,14 @@ router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+
+        const { rows } = await client.query(
+          `UPDATE incoming_requests
+           SET status = $1, review_note = $2, reviewed_by_user_id = $3, reviewed_at = NOW()
+           WHERE id = $4 RETURNING *`,
+          [action, note || null, req.user.id, req.params.id]
+        );
+        updatedRow = rows[0];
 
         if (mod === 'material_requests') {
           const { rows: mr } = await client.query(
@@ -1774,7 +1796,12 @@ router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
       } catch (insertErr) {
         await client.query('ROLLBACK');
         console.error('Approval insert failed:', insertErr.message);
-        // Still return success — the approval status was already saved above
+        // The status update above was on this same transaction, so ROLLBACK
+        // already undid it too — the request is still 'pending' in the DB.
+        // Report the failure instead of falling through to the success path.
+        return res.status(500).json({
+          message: 'Approval failed while applying the change — the request has not been approved.',
+        });
       } finally {
         client.release();
       }
@@ -1811,7 +1838,7 @@ router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
       entity_id: Number(req.params.id),
     });
 
-    return res.json(rows[0]);
+    return res.json(updatedRow);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Internal server error.' });
