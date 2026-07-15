@@ -27,6 +27,7 @@ import { disbursementCreateSchema, disbursementUpdateSchema } from './schemas/di
 import { transactionCreateSchema, transactionUpdateSchema } from './schemas/transactionsSchemas.js';
 import { invoiceCreateSchema, invoiceUpdateSchema } from './schemas/invoicesSchemas.js';
 import { deliveryCreateSchema, deliveryUpdateSchema } from './schemas/deliveriesSchemas.js';
+import { incomingRequestModuleSchemas, validateIncomingRequestModule } from './schemas/incomingRequestSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1489,7 +1490,7 @@ router.get('/incoming-requests', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/incoming-requests', async (req, res) => {
+router.post('/incoming-requests', validateIncomingRequestModule, async (req, res) => {
   try {
     const { module, ref, request_data } = req.body;
     if (!module || !request_data) {
@@ -1555,10 +1556,28 @@ router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
       // transaction client fixes that: if anything below throws, ROLLBACK
       // undoes the status change too, and the client gets an error instead
       // of a false "approved".
-      const d        = existing[0].request_data;
+      let d          = existing[0].request_data;
       const mod      = existing[0].module;
       const branchId = existing[0].branch_id;
       const userId   = existing[0].submitted_by_user_id;
+
+      // Defense-in-depth: re-validate the stored request_data against the
+      // same per-module schema used at submission, before touching the DB
+      // for this approval at all. Same reasoning as edit-requests — rows
+      // can land in this table without going through POST /incoming-requests
+      // (this session's own testing did exactly that, via direct SQL
+      // inserts). Modules without a schema yet are skipped here too,
+      // matching POST /incoming-requests' same incremental-rollout behavior.
+      const moduleSchema = incomingRequestModuleSchemas[mod];
+      if (moduleSchema) {
+        const result = moduleSchema.safeParse(d);
+        if (!result.success) {
+          return res.status(500).json({
+            message: 'Approval failed while applying the change — the request has not been approved.',
+          });
+        }
+        d = result.data;
+      }
 
       const client = await pool.connect();
       try {
