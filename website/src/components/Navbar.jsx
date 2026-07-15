@@ -68,7 +68,7 @@ const Navbar = () => {
         {/* Desktop — Employee Login (opens transaction system) */}
         <div className="hidden lg:flex items-center">
           <a
-            href="http://localhost:5173/login"
+            href={`${import.meta.env.VITE_SYSTEM_URL}/login`}
             target="_blank"
             rel="noreferrer"
             className="btn-login flex items-center gap-2"
@@ -109,7 +109,7 @@ const Navbar = () => {
           {/* Mobile — Employee Login */}
           <div className="pt-3 mt-2 border-t border-gray-100">
             <a
-              href="http://localhost:5173/login"
+              href={`${import.meta.env.VITE_SYSTEM_URL}/login`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-center gap-2 border-2 border-navy text-navy

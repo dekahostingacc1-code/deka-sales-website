@@ -112,7 +112,7 @@ const Footer = () => (
         <p className="text-white/40 text-sm font-body">
           &copy; {new Date().getFullYear()} Warlen Industrial Sales Co. All Rights Reserved.
         </p>
-        <a href="http://localhost:5173/login" target="_blank" rel="noreferrer"
+        <a href={`${import.meta.env.VITE_SYSTEM_URL}/login`} target="_blank" rel="noreferrer"
           className="text-white/40 text-sm hover:text-white/70 transition-colors font-body">
           Employee Portal
         </a>

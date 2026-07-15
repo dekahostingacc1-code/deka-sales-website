@@ -192,7 +192,7 @@ export function Login() {
 
           <div className="flex justify-center mt-5">
             <a
-              href="http://localhost:3000"
+              href={import.meta.env.VITE_WEBSITE_URL}
               className="flex items-center gap-1.5 text-slate-400 hover:text-slate-600 transition-colors"
               style={{ fontSize: '12px' }}
             >
