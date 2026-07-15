@@ -5,8 +5,6 @@ website/node_modules/
 dist/
 build/
 .env
-CLAUDE_CONTECT.md 
-CLAUDE_LOG.md 
 
 CLAUDE_CONTEXT.md
 CLAUDE_LOG.md
