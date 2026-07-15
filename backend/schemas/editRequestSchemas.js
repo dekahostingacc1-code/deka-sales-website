@@ -136,6 +136,12 @@ export const editRequestDataSchemas = {
   invoices: invoicesEditData,
 };
 
+// Tables whose UPDATE should also stamp updated_at/updated_by_user_id on
+// approval. Confirmed via information_schema — today only `deliveries` has
+// these columns; the other 6 tables above don't, and unconditionally
+// appending would throw a column-does-not-exist error approving any of them.
+export const TABLES_WITH_UPDATE_AUDIT_COLUMNS = new Set(['deliveries']);
+
 // True if proposed_data, once normalized through the same schema/coercion
 // used to validate it, is identical to original_data for every key
 // proposed_data actually contains. Used to reject no-op edit requests before

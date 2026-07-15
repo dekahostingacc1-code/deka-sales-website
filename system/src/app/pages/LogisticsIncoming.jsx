@@ -9,6 +9,7 @@ import { formatDate } from '../services/dateUtils';
 
 const platforms = ['Alibaba', 'Shopee', 'Lazada', 'Amazon', 'Direct Order'];
 const emptyForm = { ref: '', platform: '', vendor: '', items: '', qty: '', unit: '', total_cost: '', order_date: '', est_delivery: '', tracking: '' };
+const emptyDeliveryForm = { ref: '', vendor: '', items: '', qty: '', eta: '', courier: '' };
 
 const ORDER_FIELDS = [
   { key: 'ref', label: 'Ref #' },
@@ -54,6 +55,10 @@ export function LogisticsIncoming() {
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [deliveryForm, setDeliveryForm] = useState(emptyDeliveryForm);
+  const [deliverySubmitting, setDeliverySubmitting] = useState(false);
+  const [deliveryError, setDeliveryError] = useState('');
   // Non-admin's fixed DB-assigned branch, fetched once — not sourced from
   // localStorage, since the branch switcher doesn't actually gate by role
   // and could show a branch the user merely browsed to, not their real one.
@@ -105,6 +110,27 @@ export function LogisticsIncoming() {
     } catch (err) {
       setError(err.message || 'Failed to create order.');
     } finally { setSubmitting(false); }
+  };
+
+  const handleDeliveryField = (e) => setDeliveryForm(p => ({ ...p, [e.target.name]: e.target.value }));
+
+  const handleDeliverySubmit = async () => {
+    setDeliveryError('');
+    if (!deliveryForm.ref.trim()) return setDeliveryError('Reference number is required.');
+    if (!deliveryForm.items.trim()) return setDeliveryError('Items description is required.');
+    if (!modalBranch?.id) return setDeliveryError('No branch selected. Close and reopen this form.');
+    setDeliverySubmitting(true);
+    try {
+      const created = await createDelivery({ ...deliveryForm, branch_id: modalBranch.id });
+      // No sort needed here (unlike orders): GET /deliveries orders by id DESC,
+      // not a user-settable date, and a new row always has the highest id —
+      // prepending always matches the server's order.
+      setDeliveries(p => [created, ...p]);
+      setShowDeliveryModal(false);
+      setDeliveryForm(emptyDeliveryForm);
+    } catch (err) {
+      setDeliveryError(err.message || 'Failed to create delivery.');
+    } finally { setDeliverySubmitting(false); }
   };
 
 
@@ -204,6 +230,22 @@ export function LogisticsIncoming() {
                 className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
                 style={{ fontSize: '13px', fontWeight: 500 }}>
                 <Plus className="w-3.5 h-3.5" /> New Order
+              </button>
+            )}
+            {activeTab === 'deliveries' && (
+              <button onClick={() => {
+                  setShowDeliveryModal(true);
+                  setDeliveryError('');
+                  setDeliveryForm(emptyDeliveryForm);
+                  setModalBranch(
+                    isAdmin
+                      ? { id: localStorage.getItem('active_branch_id'), name: localStorage.getItem('active_branch_name') || 'Unknown branch' }
+                      : myBranch
+                  );
+                }}
+                className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
+                style={{ fontSize: '13px', fontWeight: 500 }}>
+                <Plus className="w-3.5 h-3.5" /> New Delivery
               </button>
             )}
           </div>
@@ -457,6 +499,75 @@ export function LogisticsIncoming() {
                 className="px-5 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white flex items-center gap-2" style={{ fontSize: '13px' }}>
                 {submitting && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 Create Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Delivery Modal */}
+      {showDeliveryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-6 border-b border-slate-100">
+              <h3 className="text-slate-800 font-semibold">New Incoming Delivery</h3>
+              <button onClick={() => setShowDeliveryModal(false)} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-4">
+              {deliveryError && (
+                <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 border border-red-200 rounded-lg">
+                  <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+                  <p className="text-red-700" style={{ fontSize: '13px' }}>{deliveryError}</p>
+                </div>
+              )}
+              <div>
+                <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Branch</label>
+                <div className="w-full px-3 py-2.5 border border-slate-200 rounded-lg bg-slate-100 text-slate-700" style={{ fontSize: '13px' }}>
+                  {modalBranch?.name || '—'}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Ref # *</label>
+                  <input name="ref" value={deliveryForm.ref} onChange={handleDeliveryField} placeholder="DEL-2026-0001"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+                </div>
+                <div>
+                  <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Vendor</label>
+                  <input name="vendor" value={deliveryForm.vendor} onChange={handleDeliveryField} placeholder="Vendor name"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Items Description *</label>
+                <input name="items" value={deliveryForm.items} onChange={handleDeliveryField} placeholder="Bearing Set 6205 ZZ (50 pcs)"
+                  className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Qty</label>
+                  <input name="qty" value={deliveryForm.qty} onChange={handleDeliveryField} placeholder="50 pcs"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+                </div>
+                <div>
+                  <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>ETA</label>
+                  <input name="eta" value={deliveryForm.eta} onChange={handleDeliveryField} type="date"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+                </div>
+                <div>
+                  <label className="block text-slate-600 mb-1" style={{ fontSize: '13px' }}>Courier</label>
+                  <input name="courier" value={deliveryForm.courier} onChange={handleDeliveryField} placeholder="JNE"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg outline-none focus:border-orange-400 bg-slate-50" style={{ fontSize: '13px' }} />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 pb-6">
+              <button onClick={() => setShowDeliveryModal(false)}
+                className="px-5 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" style={{ fontSize: '13px' }}>Cancel</button>
+              <button onClick={handleDeliverySubmit} disabled={deliverySubmitting}
+                className="px-5 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white flex items-center gap-2" style={{ fontSize: '13px' }}>
+                {deliverySubmitting && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                Create Delivery
               </button>
             </div>
           </div>

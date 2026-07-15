@@ -22,10 +22,11 @@ import { doubleCsrfProtection } from './csrfProtection.js';
 import { validate } from './middleware/validate.js';
 import { idParamSchema } from './schemas/common.js';
 import { orderCreateSchema, orderUpdateSchema } from './schemas/ordersSchemas.js';
-import { editRequestCreateSchema, editRequestDataSchemas, isNoOpEditRequest } from './schemas/editRequestSchemas.js';
+import { editRequestCreateSchema, editRequestDataSchemas, isNoOpEditRequest, TABLES_WITH_UPDATE_AUDIT_COLUMNS } from './schemas/editRequestSchemas.js';
 import { disbursementCreateSchema, disbursementUpdateSchema } from './schemas/disbursementsSchemas.js';
 import { transactionCreateSchema, transactionUpdateSchema } from './schemas/transactionsSchemas.js';
 import { invoiceCreateSchema, invoiceUpdateSchema } from './schemas/invoicesSchemas.js';
+import { deliveryCreateSchema, deliveryUpdateSchema } from './schemas/deliveriesSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -421,10 +422,19 @@ router.put('/edit-requests/:id', requireAdmin, async (req, res) => {
         }
         const proposed = result.data;
         const keys = Object.keys(proposed);
-        const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
+        const setParts = keys.map((k, i) => `${k} = $${i + 1}`);
         const vals = keys.map(k => (proposed[k] === '' ? null : proposed[k]));
+
+        // Stamped by the approving admin (req.user.id), not the original
+        // requester — the approver is who's actually applying the write.
+        // Only some tables have these columns (see TABLES_WITH_UPDATE_AUDIT_COLUMNS).
+        if (TABLES_WITH_UPDATE_AUDIT_COLUMNS.has(er.table_name)) {
+          setParts.push('updated_at = NOW()', `updated_by_user_id = $${keys.length + 1}`);
+          vals.push(req.user.id);
+        }
+
         await client.query(
-          `UPDATE ${er.table_name} SET ${setClause} WHERE id = $${keys.length + 1}`,
+          `UPDATE ${er.table_name} SET ${setParts.join(', ')} WHERE id = $${vals.length + 1}`,
           [...vals, er.record_id]
         );
       }
@@ -656,7 +666,7 @@ router.post('/stocks/transfer', requireAdmin, async (req, res) => {
   }
 });
 
-router.put('/material-requests/:id', async (req, res) => {
+router.put('/material-requests/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const { ref, requested_by, dept, total_est, estimated_cost, date_requested, date_needed, status, approved_by, priority } = req.body;
   try {
@@ -715,7 +725,7 @@ router.post('/orders', validate(orderCreateSchema, 'body'), async (req, res) => 
   }
 });
 
-router.put('/orders/:id', validate(idParamSchema, 'params'), validate(orderUpdateSchema, 'body'), async (req, res) => {
+router.put('/orders/:id', requireAdmin, validate(idParamSchema, 'params'), validate(orderUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, platform, vendor, items, qty, unit, total_cost, order_date, est_delivery, status, tracking } = req.body;
   try {
@@ -748,22 +758,21 @@ router.get('/deliveries', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/deliveries', async (req, res) => {
-  const { ref, vendor, items, qty, eta, courier, status } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!items?.trim()) return res.status(400).json({ message: 'Items description is required.' });
-  const { branchId } = await getBranchContext(req);
+router.post('/deliveries', validate(deliveryCreateSchema, 'body'), async (req, res) => {
+  const { ref, vendor, items, qty, eta, courier, status, branch_id } = req.body;
+  const { branchId, error: branchError } = await resolveWriteBranchId(req, branch_id);
+  if (branchError) return res.status(400).json({ message: branchError });
   try {
     const { rows } = await pool.query(
       `INSERT INTO deliveries (ref,vendor,items,qty,eta,courier,status,created_by_user_id,branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [ref.trim(), vendor||null, items.trim(), qty||null, eta&&isValidDate(eta)?eta:null, courier||null, status||'pending', req.user.id, branchId]
+      [ref, vendor||null, items, qty||null, eta||null, courier||null, status||'pending', req.user.id, branchId]
     );
     logAudit(pool, {
       action: 'create', category: 'delivery',
       entity_type: 'deliveries', entity_id: rows[0].id,
-      description: `Created delivery ${ref.trim()}`,
+      description: `Created delivery ${ref}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), status: status || 'pending' },
+      metadata: { ref, status: status || 'pending' },
     });
     return res.status(201).json(rows[0]);
   } catch (err) {
@@ -772,13 +781,13 @@ router.post('/deliveries', async (req, res) => {
   }
 });
 
-router.put('/deliveries/:id', async (req, res) => {
+router.put('/deliveries/:id', requireAdmin, validate(idParamSchema, 'params'), validate(deliveryUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, vendor, items, qty, eta, courier, status } = req.body;
   try {
     const { rows } = await pool.query(
-      `UPDATE deliveries SET ref=$1,vendor=$2,items=$3,qty=$4,eta=$5,courier=$6,status=$7 WHERE id=$8 RETURNING *`,
-      [ref, vendor||null, items, qty||null, eta&&isValidDate(eta)?eta:null, courier||null, status, id]
+      `UPDATE deliveries SET ref=$1,vendor=$2,items=$3,qty=$4,eta=$5,courier=$6,status=$7,updated_at=NOW(),updated_by_user_id=$9 WHERE id=$8 RETURNING *`,
+      [ref, vendor||null, items, qty||null, eta||null, courier||null, status, id, req.user.id]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     logAudit(pool, {
@@ -1190,7 +1199,7 @@ router.post('/transactions', validate(transactionCreateSchema, 'body'), async (r
   }
 });
 
-router.put('/transactions/:id', validate(idParamSchema, 'params'), validate(transactionUpdateSchema, 'body'), async (req, res) => {
+router.put('/transactions/:id', requireAdmin, validate(idParamSchema, 'params'), validate(transactionUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, date, description, category, type, amount, status } = req.body;
   try {
@@ -1261,7 +1270,7 @@ router.post('/invoices', validate(invoiceCreateSchema, 'body'), async (req, res)
   } finally { dbClient.release(); }
 });
 
-router.put('/invoices/:id', validate(idParamSchema, 'params'), validate(invoiceUpdateSchema, 'body'), async (req, res) => {
+router.put('/invoices/:id', requireAdmin, validate(idParamSchema, 'params'), validate(invoiceUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method } = req.body;
   try {
