@@ -389,7 +389,7 @@ router.post('/edit-requests', validate(editRequestCreateSchema, 'body'), async (
 });
 
 // Admin: approve or reject an edit request
-router.put('/edit-requests/:id', requireAdmin, async (req, res) => {
+router.put('/edit-requests/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
   const { id } = req.params;
   const { action } = req.body; // 'approve' | 'reject'
   if (!['approve','reject'].includes(action)) return res.status(400).json({ message: 'Action must be approve or reject.' });
