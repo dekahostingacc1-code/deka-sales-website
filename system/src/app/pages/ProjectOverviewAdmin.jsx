@@ -372,7 +372,7 @@ export function ProjectOverviewAdmin() {
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-slate-900" style={{ fontSize: '22px', fontWeight: 600 }}>Project Overview</h1>
+          <h1 className="text-slate-900" style={{ fontSize: '22px', fontWeight: 600 }}>Project Management</h1>
           <p className="text-slate-500 mt-0.5" style={{ fontSize: '13px' }}>Manage all active and upcoming company projects.</p>
         </div>
         <div className="flex items-center gap-2">

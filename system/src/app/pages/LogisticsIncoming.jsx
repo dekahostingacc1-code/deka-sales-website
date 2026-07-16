@@ -372,7 +372,7 @@ export function LogisticsIncoming() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50">
-                  {['Ref #','Vendor','Items','Qty','ETA','Courier','Status','Actions'].map(h => (
+                  {['Ref #','Vendor','Items','Qty','ETA','Courier','Status','Last Updated','Actions'].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-slate-500 whitespace-nowrap"
                       style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
                   ))}
@@ -380,7 +380,7 @@ export function LogisticsIncoming() {
               </thead>
               <tbody>
                 {filteredDeliveries.length === 0 ? (
-                  <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-300" style={{ fontSize: '14px' }}>No deliveries found.</td></tr>
+                  <tr><td colSpan={9} className="px-4 py-12 text-center text-slate-300" style={{ fontSize: '14px' }}>No deliveries found.</td></tr>
                 ) : filteredDeliveries.map(d => (
                   <tr key={d.id} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
                     <td className="px-4 py-3 text-orange-500 font-medium" style={{ fontSize: '13px' }}>{d.ref}</td>
@@ -396,6 +396,12 @@ export function LogisticsIncoming() {
                           <StatusLogBadge tableName="deliveries" record={d} />
                         )}
                       </div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap" style={{ fontSize: '13px' }}>
+                      {/* Sliced to just the date portion before formatDate() so it takes the
+                          date-only branch, not the timestamp+time branch — updated_at has real
+                          time-of-day data, unlike eta, so formatDate would otherwise show it. */}
+                      {d.updated_by_username && d.updated_at ? `${d.updated_by_username} — ${formatDate(String(d.updated_at).slice(0, 10))}` : '—'}
                     </td>
                     <td className="px-4 py-3">
                       <button onClick={() => openEdit(d, 'deliveries')}

@@ -753,7 +753,11 @@ router.get('/deliveries', async (req, res) => {
     const { branchId } = await getBranchContext(req);
     const bw = branchId != null ? `WHERE branch_id = ${branchId}` : '';
     const { rows } = await pool.query(
-      `SELECT d.*, u.username AS creator_username FROM deliveries d LEFT JOIN app_users u ON d.created_by_user_id = u.id ${bw} ORDER BY id DESC`
+      `SELECT d.*, u.username AS creator_username, uu.username AS updated_by_username
+       FROM deliveries d
+       LEFT JOIN app_users u  ON d.created_by_user_id = u.id
+       LEFT JOIN app_users uu ON d.updated_by_user_id = uu.id
+       ${bw} ORDER BY id DESC`
     );
     return res.json(rows);
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
