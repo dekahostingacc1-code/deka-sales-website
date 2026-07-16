@@ -341,7 +341,7 @@ export function Layout() {
           </button>
 
           <div className="flex-1 min-w-0">
-            <h1 className="text-slate-800 truncate" style={{ fontSize: '18px', fontWeight: 600 }}>{pageTitle}</h1>
+            <h1 className="text-slate-800 truncate text-base sm:text-lg font-semibold">{pageTitle}</h1>
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-slate-400" style={{ fontSize: '12px' }}>
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
@@ -363,9 +363,12 @@ export function Layout() {
               ? <BranchSelector isAdmin={isAdmin} />
               : staffBranchName
                 ? (
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-500 rounded-lg">
-                      <Building2 style={{ width: '13px', height: '13px' }} />
-                      <span style={{ fontSize: '12px', fontWeight: 500 }}>Branch: {staffBranchName}</span>
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-500 rounded-lg min-w-0">
+                      <Building2 className="flex-shrink-0" style={{ width: '13px', height: '13px' }} />
+                      {/* Read-only (no dropdown to fall back on, unlike the admin selector below),
+                          so truncate with an ellipsis rather than hiding outright — some information
+                          beats none when there's no interactive way to reveal the rest on mobile. */}
+                      <span className="truncate max-w-[90px] sm:max-w-none" style={{ fontSize: '12px', fontWeight: 500 }}>Branch: {staffBranchName}</span>
                     </div>
                   )
                 : null

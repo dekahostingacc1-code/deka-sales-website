@@ -52,7 +52,10 @@ export function BranchSelector({ isAdmin }) {
         className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 border border-orange-200 text-orange-700 rounded-lg hover:bg-orange-100 transition-colors"
       >
         <Building2 style={{ width: '13px', height: '13px' }} />
-        <span style={{ fontSize: '12px', fontWeight: 500 }}>{activeBranch.branch_name}</span>
+        {/* Hidden below sm: — unlike the staff read-only pill, this is a button that
+            opens a dropdown listing every branch name in full, so hiding here doesn't
+            lose the information, just the at-a-glance display of it on narrow screens. */}
+        <span className="hidden sm:inline" style={{ fontSize: '12px', fontWeight: 500 }}>{activeBranch.branch_name}</span>
         {branches.length > 1 && <ChevronDown style={{ width: '12px', height: '12px' }} />}
       </button>
       {open && branches.length > 1 && (
