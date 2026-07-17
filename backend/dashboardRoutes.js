@@ -14,7 +14,7 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { requireAuth, requireAdmin, getBranchContext, resolveWriteBranchId } from './authMiddleware.js';
+import { requireAuth, requireAdmin, requireAccounting, getBranchContext, resolveWriteBranchId } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
@@ -1101,7 +1101,7 @@ router.get('/disbursements', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/disbursements', validate(disbursementCreateSchema, 'body'), async (req, res) => {
+router.post('/disbursements', requireAdmin, validate(disbursementCreateSchema, 'body'), async (req, res) => {
   const { ref, requested_by, dept, purpose, amount, date_requested, date_disbursed, status, category, account } = req.body;
   const { branchId } = await getBranchContext(req);
   try {
@@ -1125,7 +1125,7 @@ router.post('/disbursements', validate(disbursementCreateSchema, 'body'), async 
   }
 });
 
-router.put('/disbursements/:id', validate(idParamSchema, 'params'), validate(disbursementUpdateSchema, 'body'), async (req, res) => {
+router.put('/disbursements/:id', requireAccounting, validate(idParamSchema, 'params'), validate(disbursementUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, requested_by, dept, purpose, amount, date_requested, date_disbursed, status, category, account } = req.body;
   try {

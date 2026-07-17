@@ -28,6 +28,18 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+/** Must run after requireAuth. Blocks any user whose role isn't in the allowed list. */
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role))
+      return res.status(403).json({ message: 'Access denied. Insufficient privileges.' });
+    next();
+  };
+}
+
+/** Must run after requireAuth. Blocks non-accounting users. */
+export const requireAccounting = requireRole('accounting');
+
 /**
  * getBranchContext — resolves branch_id for the current request.
  */
