@@ -28,6 +28,7 @@ import { transactionCreateSchema, transactionUpdateSchema } from './schemas/tran
 import { invoiceCreateSchema, invoiceUpdateSchema } from './schemas/invoicesSchemas.js';
 import { deliveryCreateSchema, deliveryUpdateSchema } from './schemas/deliveriesSchemas.js';
 import { incomingRequestModuleSchemas, validateIncomingRequestModule } from './schemas/incomingRequestSchemas.js';
+import { stockTransferCreateSchema } from './schemas/stockTransferSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -607,10 +608,8 @@ async function executeStockTransfer(client, items, from_branch, to_branch, userI
 }
 
 // POST /stocks/transfer — admin only: immediate stock transfer with qty deduction
-router.post('/stocks/transfer', requireAdmin, async (req, res) => {
-  const { ref, requested_by, from_branch, to_branch, from_branch_label, to_branch_label, items = [], priority, note } = req.body;
-  if (!from_branch || !to_branch) return res.status(400).json({ message: 'Source and destination branches are required.' });
-  if (!items.length) return res.status(400).json({ message: 'At least one item is required.' });
+router.post('/stocks/transfer', requireAdmin, validate(stockTransferCreateSchema, 'body'), async (req, res) => {
+  const { ref, requested_by, from_branch, to_branch, from_branch_label, to_branch_label, items, priority, note } = req.body;
 
   const client = await pool.connect();
   try {

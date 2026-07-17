@@ -55,7 +55,10 @@ const deliveriesModuleSchema = deliveryCreateSchema.omit({ branch_id: true });
 // shape if present but not required — confirmed executeStockTransfer's
 // approval branch never reads item.unit (unlike POST /stocks/transfer's own
 // separate material_request_items insert, a different code path).
-const stockTransferItemSchema = z.object({
+// Exported: identical shape needed by POST /stocks/transfer (see
+// stockTransferSchemas.js) — both paths call the same executeStockTransfer(),
+// so item-level requirements never diverge, only the outer envelope does.
+export const stockTransferItemSchema = z.object({
   stock_id: z.coerce.number({ error: 'stock_id is required.' }).int().positive('stock_id must be a valid positive number.'),
   qty: z.coerce.number({ error: 'Valid quantity is required.' }).positive('Valid quantity is required.'),
   name: z.string({ error: 'Item name is required.' }).trim().min(1, 'Item name is required.'),
