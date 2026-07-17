@@ -104,7 +104,12 @@ export function UserManagement() {
 
   const toggleBranch = (id) => {
     const numId = Number(id);
-    setForm(p => ({ ...p, branch_ids: [numId] }));
+    setForm(p => ({
+      ...p,
+      branch_ids: p.branch_ids.includes(numId)
+        ? p.branch_ids.filter(b => b !== numId)
+        : [...p.branch_ids, numId],
+    }));
   };
 
   const validate = () => {
@@ -352,7 +357,7 @@ export function UserManagement() {
                 <div className="border border-slate-200 rounded-lg p-3 max-h-40 overflow-y-auto space-y-2">
                   {branches.map(b => (
                     <label key={b.id} className="flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 rounded px-1 py-0.5">
-                      <input type="radio" name="branch_select" checked={form.branch_ids.includes(Number(b.id))} onChange={() => toggleBranch(b.id)}
+                      <input type="checkbox" checked={form.branch_ids.includes(Number(b.id))} onChange={() => toggleBranch(b.id)}
                         className="w-4 h-4 border-slate-300 accent-orange-500" />
                       <span className="text-slate-700 flex-1" style={{ fontSize: '13px' }}>{b.branch_name}</span>
                       <span className="text-slate-400" style={{ fontSize: '11px' }}>{b.branch_code}</span>
