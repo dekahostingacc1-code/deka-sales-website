@@ -32,7 +32,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MessageSquare, X, Send, Plus } from 'lucide-react';
+import { MessageSquare, X, Send, Plus, ArrowLeft } from 'lucide-react';
 import {
   joinConversation,
   sendMessage,
@@ -497,7 +497,7 @@ export function ChatWidget() {
       <button
         onClick={() => setIsOpen((v) => !v)}
         title={isOpen ? 'Close messages' : 'Open messages'}
-        className="fixed bottom-5 right-5 z-50 w-12 h-12 bg-orange-500 hover:bg-orange-600 rounded-full flex items-center justify-center shadow-lg transition-colors"
+        className={`fixed bottom-5 right-5 z-50 w-12 h-12 bg-orange-500 hover:bg-orange-600 rounded-full flex items-center justify-center shadow-lg transition-colors ${isOpen ? 'max-[730px]:hidden' : ''}`}
       >
         <MessageSquare className="w-5 h-5 text-white" />
         {/* Unread badge on the toggle button */}
@@ -511,8 +511,9 @@ export function ChatWidget() {
 
       {/* ── Chat panel ─────────────────────────────────────────────────────── */}
       {isOpen && (
-        <div className="fixed bottom-20 right-5 z-50 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
-             style={{ width: '680px', height: '480px' }}>
+        <div className="fixed bottom-20 right-5 z-50 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden
+          w-[680px] h-[480px]
+          max-[730px]:inset-0 max-[730px]:w-auto max-[730px]:h-auto max-[730px]:rounded-none max-[730px]:border-0">
 
           {/* ── Panel header ─────────────────────────────────────────────── */}
           <div className="flex items-center justify-between px-4 py-3 bg-slate-900 flex-shrink-0">
@@ -546,8 +547,11 @@ export function ChatWidget() {
           <div className="flex flex-1 overflow-hidden">
 
             {/* ── Left: conversation list ─────────────────────────────────── */}
-            <div className="flex flex-col border-r border-slate-100 flex-shrink-0 overflow-hidden"
-                 style={{ width: '220px' }}>
+            {/* Below 500px: full width, and hidden once a conversation is open
+                (the thread pane takes over full width instead — Messenger-style
+                list-then-thread navigation). Above 500px: unchanged fixed 220px,
+                always visible alongside the thread pane. */}
+            <div className={`flex flex-col border-r border-slate-100 flex-shrink-0 overflow-hidden w-[220px] max-[500px]:w-full max-[500px]:border-r-0 ${activeConvId ? 'max-[500px]:hidden' : ''}`}>
 
               {/* List header */}
               <div className="px-3 py-2 border-b border-slate-100 flex-shrink-0 flex items-center justify-between">
@@ -637,6 +641,15 @@ export function ChatWidget() {
 
                 {/* Conversation header bar */}
                 <div className="px-4 py-2.5 border-b border-slate-100 flex-shrink-0 flex items-center gap-2">
+                  {/* Back to conversation list — only shown below 500px, where
+                      the list and thread are never visible at the same time. */}
+                  <button
+                    onClick={() => setActiveConvId(null)}
+                    title="Back to conversations"
+                    className="hidden max-[500px]:flex w-7 h-7 items-center justify-center rounded-lg hover:bg-slate-100 transition-colors text-slate-500 flex-shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
                   <div className="relative flex-shrink-0">
                     <div className="w-7 h-7 rounded-full bg-orange-500/15 flex items-center justify-center">
                       <span className="text-orange-600 font-semibold" style={{ fontSize: '10px' }}>
@@ -715,8 +728,9 @@ export function ChatWidget() {
                 </div>
               </div>
             ) : (
-              /* Empty state — no conversation selected */
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-6">
+              /* Empty state — no conversation selected. Hidden below 500px so
+                 only the full-width conversation list shows until one is picked. */
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-6 max-[500px]:hidden">
                 <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center">
                   <MessageSquare className="w-6 h-6 text-slate-300" />
                 </div>
