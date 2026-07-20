@@ -14,7 +14,7 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { requireAuth, requireAdmin, requireAccounting, getBranchContext, resolveWriteBranchId } from './authMiddleware.js';
+import { requireAuth, requireAdmin, requireAccounting, getBranchContext, resolveWriteBranchId, blockMultiBranchWrite } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
@@ -516,7 +516,10 @@ router.post('/material-requests', async (req, res) => {
   if (!requested_by?.trim()) return res.status(400).json({ message: 'Requested by is required.' });
   if (!date_requested || !isValidDate(date_requested)) return res.status(400).json({ message: 'Valid date requested is required.' });
 
-  const { branchId } = await getBranchContext(req);
+  const branchContext = await getBranchContext(req);
+  const branchError = blockMultiBranchWrite(branchContext);
+  if (branchError) return res.status(400).json({ message: branchError });
+  const { branchId } = branchContext;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -967,7 +970,10 @@ router.post('/shipments', async (req, res) => {
   if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
   if (!items?.trim()) return res.status(400).json({ message: 'Items description is required.' });
   if (!client?.trim()) return res.status(400).json({ message: 'Client is required.' });
-  const { branchId } = await getBranchContext(req);
+  const branchContext = await getBranchContext(req);
+  const branchError = blockMultiBranchWrite(branchContext);
+  if (branchError) return res.status(400).json({ message: branchError });
+  const { branchId } = branchContext;
   try {
     const { rows } = await pool.query(
       `INSERT INTO shipments (ref,client,items,qty,destination,carrier,weight,scheduled_date,delivered_date,status,tracking,driver,vehicle,value,created_by_user_id,branch_id,to_branch_id,project_id)
@@ -1183,7 +1189,10 @@ router.get('/transactions', async (req, res) => {
 
 router.post('/transactions', validate(transactionCreateSchema, 'body'), async (req, res) => {
   const { ref, date, description, category, type, amount, status } = req.body;
-  const { branchId } = await getBranchContext(req);
+  const branchContext = await getBranchContext(req);
+  const branchError = blockMultiBranchWrite(branchContext);
+  if (branchError) return res.status(400).json({ message: branchError });
+  const { branchId } = branchContext;
   try {
     const { rows } = await pool.query(
       `INSERT INTO transactions (ref,date,description,category,type,amount,status,created_by_user_id,branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
@@ -1239,7 +1248,10 @@ router.get('/invoices', async (req, res) => {
 
 router.post('/invoices', validate(invoiceCreateSchema, 'body'), async (req, res) => {
   const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method, items } = req.body;
-  const { branchId } = await getBranchContext(req);
+  const branchContext = await getBranchContext(req);
+  const branchError = blockMultiBranchWrite(branchContext);
+  if (branchError) return res.status(400).json({ message: branchError });
+  const { branchId } = branchContext;
 
   const dbClient = await pool.connect();
   try {

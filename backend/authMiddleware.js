@@ -71,6 +71,29 @@ export async function getBranchContext(req) {
 }
 
 /**
+ * blockMultiBranchWrite — guard for write routes that still resolve their
+ * branch via getBranchContext (read-scoping: null/"first branch" is a valid
+ * answer there) rather than resolveWriteBranchId (write-scoping: must
+ * resolve to exactly one branch or fail). getBranchContext's own fallback
+ * for a non-admin with 2+ user_branches rows and no explicit ?branch_id= is
+ * to silently return the first (lowest branch_id) row — the same silent
+ * misattribution resolveWriteBranchId already guards against. This gives
+ * routes that haven't been migrated to resolveWriteBranchId yet the same
+ * guard, without changing getBranchContext itself — changing the shared
+ * function would also block every read call site (dashboard, list views,
+ * etc.) for a multi-branch non-admin, not just writes.
+ *
+ * Call with the object returned by getBranchContext(req). Returns an error
+ * string to send as a 400, or null if the write may proceed.
+ */
+export function blockMultiBranchWrite({ isAdmin, branchIds }) {
+  if (!isAdmin && branchIds.length > 1) {
+    return 'Multiple branches are assigned to your account. Branch selection for this action isn\'t supported yet — contact an admin.';
+  }
+  return null;
+}
+
+/**
  * resolveWriteBranchId — resolves the exact branch_id a new record must be
  * written under. Unlike getBranchContext (read-scoping, null = "all branches"
  * allowed), a write must always resolve to exactly one concrete, active branch
@@ -78,6 +101,13 @@ export async function getBranchContext(req) {
  *
  * Non-admin: DB-assigned branch only (user_branches) — clientBranchId is
  * ignored entirely, since non-admins must not be able to pick their branch.
+ * A non-admin with more than one user_branches row is rejected outright
+ * rather than silently picking one (previously the lowest branch_id, via
+ * ORDER BY ... LIMIT 1) — there is no branch-selection UI for staff yet, so
+ * any pick here would be a guess, not the user's actual intent, and would
+ * silently misattribute the write. Loud failure now; a real fix (staff
+ * branch selector + per-user-validated client-supplied branch_id) is
+ * tracked as its own follow-up, not built here.
  * Admin: no DB-assigned branch exists, so it must come from the client —
  * validated as a real, active branches row, not just checked for presence.
  */
@@ -86,10 +116,16 @@ export async function resolveWriteBranchId(req, clientBranchId) {
 
   if (!isAdmin) {
     const { rows } = await pool.query(
-      `SELECT branch_id FROM user_branches WHERE user_id = $1 ORDER BY branch_id LIMIT 1`,
+      `SELECT branch_id FROM user_branches WHERE user_id = $1 ORDER BY branch_id`,
       [req.user.id]
     );
-    if (!rows[0]) return { branchId: null, error: 'No branch assigned to this account.' };
+    if (!rows.length) return { branchId: null, error: 'No branch assigned to this account.' };
+    if (rows.length > 1) {
+      return {
+        branchId: null,
+        error: 'Multiple branches are assigned to your account. Branch selection for this action isn\'t supported yet — contact an admin.',
+      };
+    }
     return { branchId: rows[0].branch_id, error: null };
   }
 
