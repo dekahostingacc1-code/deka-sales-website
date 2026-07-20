@@ -62,3 +62,40 @@ export function formatDateTime(value) {
   });
   return `${datePart} · ${timePart}`;
 }
+
+/**
+ * isSameLocalDay — true if both values fall on the same calendar day in the
+ * browser's local timezone (getFullYear/getMonth/getDate, not the UTC
+ * variants) — so a late-night message groups under the day the user
+ * actually experienced it, not whatever day it happens to be in UTC.
+ */
+export function isSameLocalDay(a, b) {
+  const d1 = new Date(a);
+  const d2 = new Date(b);
+  return d1.getFullYear() === d2.getFullYear()
+      && d1.getMonth()    === d2.getMonth()
+      && d1.getDate()     === d2.getDate();
+}
+
+/**
+ * getDateSeparatorLabel — "Today" / "Yesterday" / a short date for anything
+ * older, for the divider shown between messages sent on different days.
+ * The "older" case reuses formatDate's exact date-only formatting
+ * ("Jul 20, 2026") for consistency — just without the time suffix, since a
+ * separator only needs the date.
+ */
+export function getDateSeparatorLabel(value) {
+  const date = new Date(value);
+  if (isNaN(date)) return '';
+
+  const today     = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  if (isSameLocalDay(date, today))     return 'Today';
+  if (isSameLocalDay(date, yesterday)) return 'Yesterday';
+
+  return date.toLocaleDateString('en-PH', {
+    year: 'numeric', month: 'short', day: 'numeric',
+  });
+}

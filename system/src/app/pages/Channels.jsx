@@ -14,7 +14,7 @@
  *   - All-chat by non-admin         → pending badge; cannot receive messages until approved
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import {
   Hash, Globe, MessageSquare, Plus, Send, Clock,
   ChevronLeft, ArrowLeft, Loader2, CheckCheck, Users, Trash2,
@@ -39,7 +39,8 @@ import {
   onDiscReadUpdate,
   onDiscNewMessage,
 } from '../services/channelService';
-import { formatDate } from '../services/dateUtils';
+import { formatDate, isSameLocalDay, getDateSeparatorLabel } from '../services/dateUtils';
+import { DateSeparator } from '../components/DateSeparator';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -514,33 +515,37 @@ function ThreadView({ channel, discussion, onBack }) {
             <p className="text-slate-400" style={{ fontSize: '13px' }}>No messages yet. Start the conversation.</p>
           </div>
         ) : (
-          messages.map(m => {
+          messages.map((m, i) => {
             const isOwn = m.sender_id === currentUser.id;
+            const showSeparator = i === 0 || !isSameLocalDay(m.created_at, messages[i - 1].created_at);
             return (
-              <div key={m.id} className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-white font-semibold
-                  ${isOwn ? 'bg-orange-500' : 'bg-slate-400'}`}
-                  style={{ fontSize: '11px' }}>
-                  {m.sender_username?.slice(0, 2).toUpperCase()}
-                </div>
-                <div className={`max-w-[70%] flex flex-col gap-0.5 ${isOwn ? 'items-end' : 'items-start'}`}>
-                  {!isOwn && (
-                    <span className="text-slate-500 px-1" style={{ fontSize: '11px' }}>
-                      {m.sender_username}
-                    </span>
-                  )}
-                  <div className={`px-3 py-2 rounded-xl leading-relaxed break-words
-                    ${isOwn
-                      ? 'bg-orange-500 text-white rounded-tr-sm'
-                      : 'bg-white text-slate-800 rounded-tl-sm border border-slate-200'}`}
-                    style={{ fontSize: '13px' }}>
-                    {m.content}
+              <Fragment key={m.id}>
+                {showSeparator && <DateSeparator label={getDateSeparatorLabel(m.created_at)} />}
+                <div className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-white font-semibold
+                    ${isOwn ? 'bg-orange-500' : 'bg-slate-400'}`}
+                    style={{ fontSize: '11px' }}>
+                    {m.sender_username?.slice(0, 2).toUpperCase()}
                   </div>
-                  <span className="text-slate-400 px-1" style={{ fontSize: '10px' }}>
-                    {new Date(m.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+                  <div className={`max-w-[70%] flex flex-col gap-0.5 ${isOwn ? 'items-end' : 'items-start'}`}>
+                    {!isOwn && (
+                      <span className="text-slate-500 px-1" style={{ fontSize: '11px' }}>
+                        {m.sender_username}
+                      </span>
+                    )}
+                    <div className={`px-3 py-2 rounded-xl leading-relaxed break-words
+                      ${isOwn
+                        ? 'bg-orange-500 text-white rounded-tr-sm'
+                        : 'bg-white text-slate-800 rounded-tl-sm border border-slate-200'}`}
+                      style={{ fontSize: '13px' }}>
+                      {m.content}
+                    </div>
+                    <span className="text-slate-400 px-1" style={{ fontSize: '10px' }}>
+                      {new Date(m.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              </Fragment>
             );
           })
         )}

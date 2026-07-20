@@ -31,8 +31,10 @@
  *   needing to be re-registered every time the conversation changes.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { MessageSquare, X, Send, Plus, ArrowLeft } from 'lucide-react';
+import { DateSeparator } from './DateSeparator';
+import { isSameLocalDay, getDateSeparatorLabel } from '../services/dateUtils';
 import {
   joinConversation,
   sendMessage,
@@ -688,14 +690,19 @@ export function ChatWidget() {
                       const lastMineIdx = messages.reduce(
                         (acc, m, i) => (m.sender_id === currentUser.id ? i : acc), -1
                       );
-                      return messages.map((msg, i) => (
-                        <MessageBubble
-                          key={msg.id}
-                          msg={msg}
-                          isMine={msg.sender_id === currentUser.id}
-                          isLastMine={i === lastMineIdx}
-                        />
-                      ));
+                      return messages.map((msg, i) => {
+                        const showSeparator = i === 0 || !isSameLocalDay(msg.created_at, messages[i - 1].created_at);
+                        return (
+                          <Fragment key={msg.id}>
+                            {showSeparator && <DateSeparator label={getDateSeparatorLabel(msg.created_at)} />}
+                            <MessageBubble
+                              msg={msg}
+                              isMine={msg.sender_id === currentUser.id}
+                              isLastMine={i === lastMineIdx}
+                            />
+                          </Fragment>
+                        );
+                      });
                     })()
                   )}
 
