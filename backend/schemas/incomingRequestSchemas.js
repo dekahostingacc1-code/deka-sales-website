@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateStringSchema, optionalDateStringSchema } from './common.js';
 import { deliveryCreateSchema } from './deliveriesSchemas.js';
 import { orderCreateSchema } from './ordersSchemas.js';
 import { transactionCreateSchema } from './transactionsSchemas.js';
@@ -99,6 +100,46 @@ const transactionsModuleSchema = transactionCreateSchema;
 const disbursementsModuleSchema = disbursementCreateSchema;
 const invoicesModuleSchema = invoiceCreateSchema;
 
+// material_requests - approval INSERT uses a narrower column set than
+// POST /material-requests (13 request-type/branch/project/payment fields
+// are create-only, never read here) - and unlike orders/deliveries/etc.,
+// there's no existing schema to reuse/compose from either: POST
+// /material-requests is itself still on manual checks, the same
+// un-migrated state shipments was in before today. Scoped fresh to 
+// exactly what this branch's INSERT reads.
+
+const materialRequestItemSchema = z.object({
+   name: z.string({ error: 'Item name is required.' }).trim().min(1, 'Item name is required.'),
+   qty: z.coerce.number({ error: 'Valid quantity is required.' }).int().positive('Valid quantity is required.'),
+   unit: z.string().trim().optional(),
+});
+
+const materialRequestModuleSchema = z.object({
+  ref: z.string({ error: 'Reference number is required.' }).trim().min(1, 'Reference number is required.'),
+  requested_by: z.string({ error: 'Requested by is required.' }).trim().min(1, 'Requested by is required.'),
+  // No route-level fallback here (unlike POST /material-requests, which
+  // defaults a missing dept to 'General') - required, converting what
+  // would otherwise reach the DB as a bare undefined into a clean 400.
+  dept: z.string({ error: 'Department is required.' }).trim().min(1, 'Department is required.'),
+  // material_requests.total_est is character varying - plain string, not coerced
+  total_est: z.string().trim().optional().nullable(),
+  // material_requests.estimated_cost is numeric - coerced, no extra
+  // nonnegative()/positive() constraint added since the route has never
+  // validated this value at all (plain ||null); adding one now would be a
+  // new business rule, not a shape match to current behavior.
+  estimated_cost: z.coerce.number().optional().nullable(),
+  date_requested: dateStringSchema,
+  date_needed: optionalDateStringSchema.optional(),
+  status: z.string().trim().optional(),
+  approved_by: z.string().trim().optional().nullable(),
+  priority: z.string().trim().optional(),
+  // Array.isArray(d.items) ? d.items ' [] in the route already treats a 
+  // missing/non-array value as an empty list rather than an error -
+  // matched here as optional, not required-with-min(1) like
+  // stock_transfer/invoices' items
+  items: z.array(materialRequestItemSchema).optional(),
+});
+
 export const incomingRequestModuleSchemas = {
   channel_discussion: channelDiscussionModuleSchema,
   deliveries: deliveriesModuleSchema,
@@ -107,7 +148,8 @@ export const incomingRequestModuleSchemas = {
   transactions: transactionsModuleSchema,
   disbursements: disbursementsModuleSchema,
   invoices: invoicesModuleSchema,
-  // material_requests, shipments, fund_request, deployment: not built yet —
+  material_requests: materialRequestModuleSchema,
+  // shipments, fund_request, deployment: not built yet —
   // deliberately absent, not present-with-a-placeholder. Both call sites
   // below treat an absent entry as "skip validation, pass through" so this
   // migration can land incrementally without breaking the 4 pending modules.
