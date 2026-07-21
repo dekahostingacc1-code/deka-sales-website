@@ -29,6 +29,7 @@ import { invoiceCreateSchema, invoiceUpdateSchema } from './schemas/invoicesSche
 import { deliveryCreateSchema, deliveryUpdateSchema } from './schemas/deliveriesSchemas.js';
 import { incomingRequestModuleSchemas, validateIncomingRequestModule } from './schemas/incomingRequestSchemas.js';
 import { stockTransferCreateSchema } from './schemas/stockTransferSchemas.js';
+import { shipmentCreateSchema, shipmentUpdateSchema } from './schemas/shipmentsSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -965,11 +966,8 @@ router.get('/shipments/:id', async (req, res) => {
   }
 });
 
-router.post('/shipments', async (req, res) => {
+router.post('/shipments', validate(shipmentCreateSchema, 'body'), async (req, res) => {
   const { ref, client, items, qty, destination, carrier, weight, scheduled_date, delivered_date, status, tracking, driver, vehicle, value, to_branch_id, project_id } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!items?.trim()) return res.status(400).json({ message: 'Items description is required.' });
-  if (!client?.trim()) return res.status(400).json({ message: 'Client is required.' });
   const branchContext = await getBranchContext(req);
   const branchError = blockMultiBranchWrite(branchContext);
   if (branchError) return res.status(400).json({ message: branchError });
@@ -978,18 +976,18 @@ router.post('/shipments', async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO shipments (ref,client,items,qty,destination,carrier,weight,scheduled_date,delivered_date,status,tracking,driver,vehicle,value,created_by_user_id,branch_id,to_branch_id,project_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [ref.trim(), client.trim(), items.trim(), qty||null, destination||null, carrier||null, weight||null,
-       scheduled_date&&isValidDate(scheduled_date)?scheduled_date:null, delivered_date&&isValidDate(delivered_date)?delivered_date:null,
+      [ref, client, items, qty||null, destination||null, carrier||null, weight||null,
+       scheduled_date||null, delivered_date||null,
        status||'processing', tracking||null, driver||null, vehicle||null, value||null, req.user.id, branchId,
-       to_branch_id ? parseInt(to_branch_id, 10) : null,
-       project_id ? parseInt(project_id, 10) : null]
+       to_branch_id||null,
+       project_id||null]
     );
     logAudit(pool, {
       action: 'create', category: 'shipment',
       entity_type: 'shipments', entity_id: rows[0].id,
-      description: `Created shipment ${ref.trim()} → ${destination || 'unknown'}`,
+      description: `Created shipment ${ref} → ${destination || 'unknown'}`,
       performed_by_user_id: req.user.id, branch_id: branchId,
-      metadata: { ref: ref.trim(), status: status || 'processing', destination: destination || null },
+      metadata: { ref, status: status || 'processing', destination: destination || null },
     });
     return res.status(201).json(rows[0]);
   } catch (err) {
@@ -998,7 +996,7 @@ router.post('/shipments', async (req, res) => {
   }
 });
 
-router.put('/shipments/:id', async (req, res) => {
+router.put('/shipments/:id', requireAdmin, validate(idParamSchema, 'params'), validate(shipmentUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, client, items, qty, destination, carrier, weight, scheduled_date, delivered_date, status, tracking, driver, vehicle, value,
           ship_type, lalamove_link, bus_company, bus_number, shipping_number, conductor_phone,
@@ -1012,11 +1010,11 @@ router.put('/shipments/:id', async (req, res) => {
        to_branch_id = COALESCE($23::integer, to_branch_id)
        WHERE id=$22 RETURNING *`,
       [ref, client, items, qty||null, destination||null, carrier||null, weight||null,
-       scheduled_date&&isValidDate(scheduled_date)?scheduled_date:null, delivered_date&&isValidDate(delivered_date)?delivered_date:null,
+       scheduled_date||null, delivered_date||null,
        status, tracking||null, driver||null, vehicle||null, value||null,
        ship_type||null, lalamove_link||null, bus_company||null, bus_number||null, shipping_number||null, conductor_phone||null,
        received_by_user_id||null, id,
-       to_branch_id ? parseInt(to_branch_id, 10) : null]
+       to_branch_id||null]
     );
     if (!rows[0]) return res.status(404).json({ message: 'Record not found.' });
     // Re-fetch with all JOINs so caller gets enriched row (receiver name, from_branch_name).
