@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shipmentCreateSchema } from './shipmentsSchemas.js';
 import { dateStringSchema, optionalDateStringSchema } from './common.js';
 import { deliveryCreateSchema } from './deliveriesSchemas.js';
 import { orderCreateSchema } from './ordersSchemas.js';
@@ -140,6 +141,68 @@ const materialRequestModuleSchema = z.object({
   items: z.array(materialRequestItemSchema).optional(),
 });
 
+// shipments - reuses shipmentCreateSchema (built for POST /shipments in
+// 6a2c81c) rather than re-deriving the same ref/items/clients rules a
+// second time. Two adjustments from a straight reuse, confirmed against
+// what this approval branch's INSERT actually reads:
+// - to_branch_id omitted: not touched by this branch's INSERT at all
+// (same reasoning as orders' branch_id).
+// - client loosened to optional via .partial(): shipmentCreateSchema
+// requires it (POST /shipments does too), but this approval branch reads
+// it as 'd.client|null' - no fallback exists here for it to inherit, so
+// requiring it would reject submissions this write path currently accepts.
+// project_id is left in, unused by this branch too - accepted but ignored,
+// not omitted, per the earlier decision to keep the composition minimal.
+
+const shipmentsModuleSchema = shipmentCreateSchema.omit({ to_branch_id: true }).partial({ client: true });
+// deployment - Materials Deployment: no POST route of its own (synthetic
+// module, same as fund_request), and doesn't reuse shipmentCreateSchema
+// despite also writing to shipments - the field mapping doesn't 
+// correspond (items here is an array of {name, qty} used to build a
+// summary string, not shipmentCreateSchema's single description string;
+// client;s column value comes from project_title, a different field
+// entirely), Built Fresh.
+//
+// ref required: raw pass-through with no fallback for its own column
+// dashboardRoutes.js - `d.ref` is INSERT param #1, unconditionally, not
+// just the depSummary fallback used when items is empty).
+//
+// item name/qty required: prevents the  silent-corruption case where a
+// missing qty becomes Number(undefined) -> NaN, and since the branch sums
+// items via .reduce(), one bad item poisons the running total for every
+// item after it - the whole shipment's qty column then silently goes 
+// null (`NaN || null`) instead of just that one item's share. Same
+// "close degenerate cases via schema" precendent as invoices' items.min(1).
+// No `unit` field - the deployment branch never reads item.unit at all.
+//
+// items array itself stays optional: Array.isArray(d.items) ? d.items : []
+// in the route already treats missing/non-array as empty gracefully, same
+// as material_requests.
+//
+// from_branch/project_id: shape-only (positive integer if present), not
+// required - both already have safe `|| null` fallbacks in the route , so
+// there's no current behavior to preserve by requiring them. Same 
+// "shape not existence" split already documented for stock_transfer's 
+// stock_id - a syntactically valid but nonexistent branch/project id
+// still reaches the INSERT and fails there via FK constraint, correctly.
+//
+// project_title/project_location: optional - both have their own literal 
+// fallbacks ('Project Site' / '') in the route.
+
+const deploymentItemSchema = z.object({
+  name: z.string({ error: 'Item name is required.' }).trim().min(1, 'Item name is required.'),
+  qty: z.coerce.number({ error: 'Valid quantity is required.' }).positive('Valid quantity is required.')
+});
+
+const deploymentModuleSchema = z.object({
+  ref: z.string({ error: 'Reference number  is required.'}).trim().min(1,'Reference number is required.'),
+  items: z.array(deploymentItemSchema).optional(),
+  material_request_id: z.coerce.number().int().positive().optional(),
+  from_branch: z.coerce.number().int().positive().optional(),
+  project_id: z.coerce.number().int().positive().optional(),
+  project_title: z.string().trim().optional(),
+});
+
 export const incomingRequestModuleSchemas = {
   channel_discussion: channelDiscussionModuleSchema,
   deliveries: deliveriesModuleSchema,
@@ -149,7 +212,9 @@ export const incomingRequestModuleSchemas = {
   disbursements: disbursementsModuleSchema,
   invoices: invoicesModuleSchema,
   material_requests: materialRequestModuleSchema,
-  // shipments, fund_request, deployment: not built yet —
+  shipments: shipmentsModuleSchema,
+  deployment: deploymentModuleSchema,
+  // fund_request: not built yet —
   // deliberately absent, not present-with-a-placeholder. Both call sites
   // below treat an absent entry as "skip validation, pass through" so this
   // migration can land incrementally without breaking the 4 pending modules.
