@@ -6,6 +6,7 @@ dist/
 build/
 .env
 temp-responsiveness-issue-images/
+commits-screenshot/
 
 CLAUDE_CONTEXT.md
 CLAUDE_LOG.md
