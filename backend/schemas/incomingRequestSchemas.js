@@ -160,8 +160,8 @@ const shipmentsModuleSchema = shipmentCreateSchema.omit({ to_branch_id: true }).
 // despite also writing to shipments - the field mapping doesn't 
 // correspond (items here is an array of {name, qty} used to build a
 // summary string, not shipmentCreateSchema's single description string;
-// client;s column value comes from project_title, a different field
-// entirely), Built Fresh.
+// client's column value comes from project_title, a different field
+// entirely). Built fresh.
 //
 // ref required: raw pass-through with no fallback for its own column
 // dashboardRoutes.js - `d.ref` is INSERT param #1, unconditionally, not
@@ -172,7 +172,7 @@ const shipmentsModuleSchema = shipmentCreateSchema.omit({ to_branch_id: true }).
 // items via .reduce(), one bad item poisons the running total for every
 // item after it - the whole shipment's qty column then silently goes 
 // null (`NaN || null`) instead of just that one item's share. Same
-// "close degenerate cases via schema" precendent as invoices' items.min(1).
+// "close degenerate cases via schema" precedent as invoices' items.min(1).
 // No `unit` field - the deployment branch never reads item.unit at all.
 //
 // items array itself stays optional: Array.isArray(d.items) ? d.items : []
@@ -201,6 +201,7 @@ const deploymentModuleSchema = z.object({
   from_branch: z.coerce.number().int().positive().optional(),
   project_id: z.coerce.number().int().positive().optional(),
   project_title: z.string().trim().optional(),
+  project_location: z.string().trim().optional(),
 });
 
 export const incomingRequestModuleSchemas = {
