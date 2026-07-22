@@ -204,6 +204,51 @@ const deploymentModuleSchema = z.object({
   project_location: z.string().trim().optional(),
 });
 
+// fund_request - the hardest module: two DB-lookup-dependent write paths
+// (update an existing pre_created MR vs. insert a "truly legacy" one),
+// gated by whether material_request_id/ref resolves to a real pending row
+// - something a static schema fundamentally can't see ahead of time, and
+// no Zod construct (discriminated union or otherwise) cna express, since
+// the branch condition is DB state, not payload shape. Resolved by tracing
+// exactly which fields each branch touches:
+// ref/requested_by/dept are required in BOTH branches (the disbursement
+// insert that runs unconditionally after the if/else also uses them raw,
+// with no fallback) - safe to require without any DB-state caveat.
+// date_requested is the one genuine gap: required with no fallback only in 
+// the legacy-insert branch, but has a fallback (`|| new Date()...`) in the 
+// always-run disbursement insert - left optional here since a submission
+// can't be known in advance to hit the branch that needs it. No bespoke
+// runtime guard added for this either - the existing transaction/rollback
+// already fails safely (ROLLBACK + a clean-ish 500) if that branch fires
+// without a date, same as every other existence-gap in this file
+// (stock_transfer's insufficient-stock error, an FK violation on a bogus
+// to_branch_id, etc.) - adding a targeted pre-check would be the first 
+// route handler change this whole rollout has needed, for an edge case
+// the current frontend can't even produce (it always sends
+// material_request_id).
+// payment_mode/payment_details/terms_accepted/request_type/status are 
+// present in what the frontend actually sends but never read by this 
+// approval branch at all - deliberately not validated here.
+const fundRequestItemSchema = z.object({
+  name: z.string({ error: 'Item name is required.' }).trim().min(1, 'Item name is required.'),
+  qty: z.coerce.number({ error: 'Valid quantity is required.' }).positive('Valid quantity is required.'),
+  unit: z.string().trim().optional(),
+});
+
+const fundRequestModuleSchema = z.object({
+  ref: z.string({ error: 'Reference number is required.' }).trim().min(1, 'Reference number is required.'),
+  requested_by: z.string({ error: 'Requested by is required.' }).trim().min(1, 'Requested by is required.'),
+  dept: z.string({ error: 'Department is required.' }).trim().min(1, 'Department is required.'),
+  material_request_id: z.coerce.number().int().positive().optional(),
+  date_requested: optionalDateStringSchema.optional(),
+  date_needed: optionalDateStringSchema.optional(),
+  total_est: z.string().trim().optional().nullable(),
+  estimated_cost: z.coerce.number().optional().nullable(),
+  priority: z.string().trim().optional(),
+  purpose: z.string().trim().optional(),
+  items: z.array(fundRequestItemSchema).optional(),
+});
+
 export const incomingRequestModuleSchemas = {
   channel_discussion: channelDiscussionModuleSchema,
   deliveries: deliveriesModuleSchema,
@@ -215,10 +260,7 @@ export const incomingRequestModuleSchemas = {
   material_requests: materialRequestModuleSchema,
   shipments: shipmentsModuleSchema,
   deployment: deploymentModuleSchema,
-  // fund_request: not built yet —
-  // deliberately absent, not present-with-a-placeholder. Both call sites
-  // below treat an absent entry as "skip validation, pass through" so this
-  // migration can land incrementally without breaking the 4 pending modules.
+  fund_request: fundRequestModuleSchema,
 };
 
 // Middleware for POST /incoming-requests: validates req.body.request_data
