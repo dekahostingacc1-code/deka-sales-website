@@ -30,6 +30,7 @@ import { deliveryCreateSchema, deliveryUpdateSchema } from './schemas/deliveries
 import { incomingRequestModuleSchemas, validateIncomingRequestModule } from './schemas/incomingRequestSchemas.js';
 import { stockTransferCreateSchema } from './schemas/stockTransferSchemas.js';
 import { shipmentCreateSchema, shipmentUpdateSchema } from './schemas/shipmentsSchemas.js';
+import { statusLogCreateSchema } from './schemas/statusLogSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -467,7 +468,7 @@ router.get('/logistics-status-log/:table/:id', async (req, res) => {
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/logistics-status-log', async (req, res) => {
+router.post('/logistics-status-log', validate(statusLogCreateSchema, 'body'), async (req, res) => {
   const { table_name, record_id, status } = req.body;
   const autoStatuses = ['finished', 'processed', 'delivered', 'completed'];
   if (!autoStatuses.some(s => status?.toLowerCase().includes(s)))
