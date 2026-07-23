@@ -25,9 +25,11 @@ export function BranchDesignationSelector() {
         localStorage.setItem('active_branch_id', branch.id);
         localStorage.setItem('active_branch_name', branch.branch_name);
         setOpen(false);
-        // No page reload - unlike admin's BranchSelector, nothing else currently
-        // reads active_branch_id for page-wide filtering in the multi-branch
-        // staff/accounting case; this only feeds whichever create-modal opens next.
+        // Reload, matching admin's BranchSelector exactly (BranchSelector.jsx:43) —
+        // confirmed via Test 2a that several fetch*() calls read active_branch_id
+        // via branchParam() on mount only, so changing localStorage alone doesn't
+        // refresh already-loaded list views; a reload is what forces the refetch.
+        window.location.reload();
     };
 
         // Only relevant when the user actually has nore than one branch - 
