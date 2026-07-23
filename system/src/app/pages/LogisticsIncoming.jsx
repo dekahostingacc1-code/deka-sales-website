@@ -4,7 +4,8 @@ import { Search, Plus, X, Package, Warehouse, ShoppingCart, AlertTriangle, Alert
 import { StatusBadge } from '../components/StatusBadge';
 import { StatusLogBadge } from '../components/StatusLogBadge';
 import { EditRequestModal } from '../components/EditRequestModal';
-import { fetchOrders, createOrder, updateOrder, fetchDeliveries, createDelivery, updateDelivery, fetchIncomingShipments, updateShipment, fetchMyBranches } from '../services/apiService';
+import { fetchOrders, createOrder, updateOrder, fetchDeliveries, createDelivery, updateDelivery, fetchIncomingShipments, updateShipment } from '../services/apiService';
+import { getBranchDesignation } from '../services/branchDesignation';
 import { formatDate } from '../services/dateUtils';
 
 const platforms = ['Alibaba', 'Shopee', 'Lazada', 'Amazon', 'Direct Order'];
@@ -44,7 +45,7 @@ export function LogisticsIncoming() {
   const [receiving, setReceiving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('orders');
-  const activeBranchId = localStorage.getItem('active_branch_id');
+  const activeBranchId = localStorage.getItem('active_branch_id');  
   const currentUser = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; } })();
   const isAdmin = currentUser.role === 'admin';
 
@@ -59,10 +60,6 @@ export function LogisticsIncoming() {
   const [deliveryForm, setDeliveryForm] = useState(emptyDeliveryForm);
   const [deliverySubmitting, setDeliverySubmitting] = useState(false);
   const [deliveryError, setDeliveryError] = useState('');
-  // Non-admin's fixed DB-assigned branch, fetched once — not sourced from
-  // localStorage, since the branch switcher doesn't actually gate by role
-  // and could show a branch the user merely browsed to, not their real one.
-  const [myBranch, setMyBranch] = useState(null);
   // Branch snapshot for the currently open modal — captured once when the
   // modal opens (see the "New Order" button below) and never re-read from
   // localStorage/myBranch afterward, so display and submitted value can't diverge.
@@ -77,14 +74,6 @@ export function LogisticsIncoming() {
       setLoading(false);
     });
   }, []);
-
-  useEffect(() => {
-    if (!isAdmin) {
-      fetchMyBranches().then(rows => {
-        if (rows[0]) setMyBranch({ id: rows[0].id, name: rows[0].branch_name });
-      }).catch(() => {});
-    }
-  }, [isAdmin]);
 
   const handleField = (e) => setForm(p => ({ ...p, [e.target.name]: e.target.value }));
 
@@ -221,11 +210,10 @@ export function LogisticsIncoming() {
                   setShowModal(true);
                   setError('');
                   setForm(emptyForm);
-                  setModalBranch(
-                    isAdmin
-                      ? { id: localStorage.getItem('active_branch_id'), name: localStorage.getItem('active_branch_name') || 'Unknown branch' }
-                      : myBranch
-                  );
+                  {
+                    const { branchId, branchName } = getBranchDesignation();
+                    setModalBranch(branchId ? { id: branchId, name: branchName || 'Unknown branch'} :null);
+                  }
                 }}
                 className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
                 style={{ fontSize: '13px', fontWeight: 500 }}>
@@ -237,11 +225,10 @@ export function LogisticsIncoming() {
                   setShowDeliveryModal(true);
                   setDeliveryError('');
                   setDeliveryForm(emptyDeliveryForm);
-                  setModalBranch(
-                    isAdmin
-                      ? { id: localStorage.getItem('active_branch_id'), name: localStorage.getItem('active_branch_name') || 'Unknown branch' }
-                      : myBranch
-                  );
+                  {
+                    const { branchId, branchName } = getBranchDesignation();
+                    setModalBranch(branchId ? { id: branchId, name: branchName || 'Unknown branch' } : null);
+                  }
                 }}
                 className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
                 style={{ fontSize: '13px', fontWeight: 500 }}>

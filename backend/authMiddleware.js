@@ -94,22 +94,20 @@ export function blockMultiBranchWrite({ isAdmin, branchIds }) {
 }
 
 /**
- * resolveWriteBranchId — resolves the exact branch_id a new record must be
- * written under. Unlike getBranchContext (read-scoping, null = "all branches"
- * allowed), a write must always resolve to exactly one concrete, active branch
- * or fail.
- *
- * Non-admin: DB-assigned branch only (user_branches) — clientBranchId is
- * ignored entirely, since non-admins must not be able to pick their branch.
- * A non-admin with more than one user_branches row is rejected outright
- * rather than silently picking one (previously the lowest branch_id, via
- * ORDER BY ... LIMIT 1) — there is no branch-selection UI for staff yet, so
- * any pick here would be a guess, not the user's actual intent, and would
- * silently misattribute the write. Loud failure now; a real fix (staff
- * branch selector + per-user-validated client-supplied branch_id) is
- * tracked as its own follow-up, not built here.
- * Admin: no DB-assigned branch exists, so it must come from the client —
- * validated as a real, active branches row, not just checked for presence.
+ * resolveWriteBranchId - resolves the exact branch_id a new record must be 
+ * written under. Unlike getBranchContext (read-scoping, null = "all branches")
+ * allowed), a write must always resolve to exactly one concrete, active branch or fail.
+ * 
+ * Non-admin: DB-assigned branch only (user_branches). For exactly one 
+ * assigned branch, clientBranchId is ignored - no ambiguity to resolve. For
+ * 2+ branches (multi-branch staff/accounting), clientBranchId is validated 
+ * against that specific user's own user_branches row (populated by
+ * BranchDesignationSelector on the client) - never trusted blindly, and 
+ * never allowed to reference a branch outside that user's own assignments.
+ * Falls back to the same loud failure as before if no valid selection was
+ * supplied yet.
+ * Admin: no DB-assigned branch exists, so it must come from the client -
+ * validated as a real, active branches row, nto just checked for presence.
  */
 export async function resolveWriteBranchId(req, clientBranchId) {
   const isAdmin = req.user.role === 'admin';
@@ -121,9 +119,14 @@ export async function resolveWriteBranchId(req, clientBranchId) {
     );
     if (!rows.length) return { branchId: null, error: 'No branch assigned to this account.' };
     if (rows.length > 1) {
+      const assigned = rows.map(r => r.branch_id);
+      const parsed = Number(clientBranchId);
+      if (Number.isInteger(parsed) && assigned.includes(parsed)) {
+        return { branchId: parsed, error: null };
+      }
       return {
         branchId: null,
-        error: 'Multiple branches are assigned to your account. Branch selection for this action isn\'t supported yet — contact an admin.',
+        error: 'Multiple branches are assigned to your account. Select your branch from the navbar before continuing.',
       };
     }
     return { branchId: rows[0].branch_id, error: null };
