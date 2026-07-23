@@ -9,6 +9,7 @@ import { logout } from '../services/authService';
 import { connectSocket, disconnectSocket } from '../services/chatService';
 import { fetchMyBranches } from '../services/apiService';
 import { BranchSelector } from './BranchSelector';
+import { BranchDesignationSelector } from './BranchDesignationSelector';
 import { ChatWidget } from './ChatWidget';
 import { NotificationProvider, useNotifications } from '../services/notificationContext';
 
@@ -195,17 +196,25 @@ export function Layout() {
   // Reading them would show the wrong branch name to staff before we can correct it.
   // Admin branch name is handled by BranchSelector instead.
   const [staffBranchName, setStaffBranchName] = useState('');
+  const [needsBranchSelection, setNeedsBranchSelection] = useState(false);
   useEffect(() => {
-    if (isAdmin || isAccounting) return;
+    if (isAdmin) return;
     // Always fetch — never skip based on a cached localStorage value.
     fetchMyBranches()
       .then(branches => {
+        if (branches.length > 1) {
+          // Multi-branch: no auto-pick here - BranchDesignationSelector owns
+          // resolving/persisting the actual selection (it does its own,
+          // stricter check: only restore a saved value if it's still valid).
+          // This effect only needs to know a picker is required.
+          setNeedsBranchSelection(true);
+          return;
+        }
         const first = branches[0];
         if (first) {
           const name = first.branch_name;
           const id   = first.branch_id ?? first.id;
           setStaffBranchName(name);
-          // Write the authoritative values so other components (e.g. branchParam()) read correctly.
           localStorage.setItem('active_branch_name', name);
           if (id) localStorage.setItem('active_branch_id', String(id));
         }
@@ -358,20 +367,24 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Branch display — admin gets the selector dropdown; staff gets a read-only pill */}
+            {/* Branch display — admin gets the selector dropdown; multi-branch
+                staff/accounting get the new designation selector; single-branch
+                staff/accounting get a read-only pill. */}
             {isAdmin
               ? <BranchSelector isAdmin={isAdmin} />
-              : staffBranchName
-                ? (
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-500 rounded-lg min-w-0">
-                      <Building2 className="flex-shrink-0" style={{ width: '13px', height: '13px' }} />
-                      {/* Read-only (no dropdown to fall back on, unlike the admin selector below),
-                          so truncate with an ellipsis rather than hiding outright — some information
-                          beats none when there's no interactive way to reveal the rest on mobile. */}
-                      <span className="truncate max-w-[90px] sm:max-w-none" style={{ fontSize: '12px', fontWeight: 500 }}>Branch: {staffBranchName}</span>
-                    </div>
-                  )
-                : null
+              : needsBranchSelection
+                ? <BranchDesignationSelector />
+                : staffBranchName
+                  ? (
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-500 rounded-lg min-w-0">
+                        <Building2 className="flex-shrink-0" style={{ width: '13px', height: '13px' }} />
+                        {/* Read-only (no dropdown to fall back on, unlike the admin selector below),
+                            so truncate with an ellipsis rather than hiding outright — some information
+                            beats none when there's no interactive way to reveal the rest on mobile. */}
+                        <span className="truncate max-w-[90px] sm:max-w-none" style={{ fontSize: '12px', fontWeight: 500 }}>Branch: {staffBranchName}</span>
+                      </div>
+                    )
+                  : null
             }
 
             <NotificationBell />
