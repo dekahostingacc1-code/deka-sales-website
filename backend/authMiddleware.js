@@ -86,11 +86,11 @@ export async function getBranchContext(req) {
  * Call with the object returned by getBranchContext(req). Returns an error
  * string to send as a 400, or null if the write may proceed.
  */
-export function blockMultiBranchWrite({ isAdmin, branchIds }) {
-  if (!isAdmin && branchIds.length > 1) {
-    return 'Multiple branches are assigned to your account. Branch selection for this action isn\'t supported yet — contact an admin.';
-  }
-  return null;
+export function blockMultiBranchWrite({ isAdmin, branchIds }, clientBranchId) {
+  if (isAdmin || branchIds.length <= 1) return null;
+  const parsed = Number(clientBranchId);
+  if (Number.isInteger(parsed) && branchIds.includes(parsed)) return null;
+  return 'Multiple branches are assigned to your account. Select your branch from the navbar before continuing.';
 }
 
 /**

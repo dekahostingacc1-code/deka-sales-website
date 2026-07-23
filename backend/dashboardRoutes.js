@@ -519,7 +519,7 @@ router.post('/material-requests', async (req, res) => {
   if (!date_requested || !isValidDate(date_requested)) return res.status(400).json({ message: 'Valid date requested is required.' });
 
   const branchContext = await getBranchContext(req);
-  const branchError = blockMultiBranchWrite(branchContext);
+  const branchError = blockMultiBranchWrite(branchContext, req.query.branch_id);
   if (branchError) return res.status(400).json({ message: branchError });
   const { branchId } = branchContext;
   const client = await pool.connect();
@@ -970,7 +970,7 @@ router.get('/shipments/:id', async (req, res) => {
 router.post('/shipments', validate(shipmentCreateSchema, 'body'), async (req, res) => {
   const { ref, client, items, qty, destination, carrier, weight, scheduled_date, delivered_date, status, tracking, driver, vehicle, value, to_branch_id, project_id } = req.body;
   const branchContext = await getBranchContext(req);
-  const branchError = blockMultiBranchWrite(branchContext);
+  const branchError = blockMultiBranchWrite(branchContext, req.query.branch_id);
   if (branchError) return res.status(400).json({ message: branchError });
   const { branchId } = branchContext;
   try {
@@ -1189,7 +1189,7 @@ router.get('/transactions', async (req, res) => {
 router.post('/transactions', validate(transactionCreateSchema, 'body'), async (req, res) => {
   const { ref, date, description, category, type, amount, status } = req.body;
   const branchContext = await getBranchContext(req);
-  const branchError = blockMultiBranchWrite(branchContext);
+  const branchError = blockMultiBranchWrite(branchContext, req.query.branch_id);
   if (branchError) return res.status(400).json({ message: branchError });
   const { branchId } = branchContext;
   try {
@@ -1248,7 +1248,7 @@ router.get('/invoices', async (req, res) => {
 router.post('/invoices', validate(invoiceCreateSchema, 'body'), async (req, res) => {
   const { ref, client, address, subtotal, tax, total, issue_date, due_date, paid_date, status, payment_method, items } = req.body;
   const branchContext = await getBranchContext(req);
-  const branchError = blockMultiBranchWrite(branchContext);
+  const branchError = blockMultiBranchWrite(branchContext, req.query.branch_id);
   if (branchError) return res.status(400).json({ message: branchError });
   const { branchId } = branchContext;
 

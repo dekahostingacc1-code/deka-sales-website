@@ -95,7 +95,7 @@ function shipViewParam(view) {
 }
 export const fetchOutgoingShipments = () => request(`/shipments${shipViewParam('outgoing')}`);
 export const fetchIncomingShipments = () => request(`/shipments${shipViewParam('incoming')}`);
-export const createShipment  = (body) => request('/shipments', { method: 'POST', body: JSON.stringify(body) });
+export const createShipment  = (body) => request(`/shipments${branchParam()}`, { method: 'POST', body: JSON.stringify(body) });
 export const updateShipment  = (id, body) => request(`/shipments/${id}`, { method: 'PUT', body: JSON.stringify(body) });
 export const shipShipment    = (id, body) => request(`/shipments/${id}`, { method: 'PUT', body: JSON.stringify(body) });
 
