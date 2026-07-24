@@ -31,6 +31,7 @@ import { incomingRequestModuleSchemas, validateIncomingRequestModule } from './s
 import { stockTransferCreateSchema } from './schemas/stockTransferSchemas.js';
 import { shipmentCreateSchema, shipmentUpdateSchema } from './schemas/shipmentsSchemas.js';
 import { statusLogCreateSchema } from './schemas/statusLogSchemas.js';
+import { materialRequestCreateSchema, materialRequestUpdateSchema } from './schemas/materialRequestsSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -508,7 +509,7 @@ router.get('/material-requests', async (req, res) => {
   } catch (err) { console.error(err); return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/material-requests', async (req, res) => {
+router.post('/material-requests', validate(materialRequestCreateSchema, 'body'), async (req, res) => {
   const { ref, requested_by, dept, total_est, estimated_cost, date_requested, date_needed, status, approved_by, priority,
           request_type, from_branch, to_branch, from_branch_label, to_branch_label, note,
           payment_mode, payment_details, terms_accepted,
@@ -671,7 +672,7 @@ router.post('/stocks/transfer', requireAdmin, validate(stockTransferCreateSchema
   }
 });
 
-router.put('/material-requests/:id', requireAdmin, async (req, res) => {
+router.put('/material-requests/:id', requireAdmin, validate(idParamSchema, 'params'), validate(materialRequestUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { ref, requested_by, dept, total_est, estimated_cost, date_requested, date_needed, status, approved_by, priority } = req.body;
   try {
