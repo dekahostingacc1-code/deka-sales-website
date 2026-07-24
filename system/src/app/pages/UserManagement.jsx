@@ -61,6 +61,9 @@ const emptyForm = {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export function UserManagement() {
+  const currentUser = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; } })();
+  const isAccounting = currentUser.role === 'accounting';
+
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -205,6 +208,7 @@ export function UserManagement() {
             Manage employee accounts, roles, and branch access.
           </p>
         </div>
+        {!isAccounting && (
         <button
           onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors flex-shrink-0"
@@ -212,6 +216,7 @@ export function UserManagement() {
         >
           <Plus className="w-4 h-4" /> New User
         </button>
+        )}
       </div>
 
       {/* Stats */}
@@ -292,14 +297,16 @@ export function UserManagement() {
                   </td>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-1">
-                      <button onClick={() => openEdit(user)} className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-lg transition-colors" title="Edit user">
+                      <button onClick={() => openEdit(user)} disabled={isAccounting} className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                       title={isAccounting ? 'Admin only' : 'Edit user'}>
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => { setResetTarget(user); setResetPw(''); }} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors" title="Reset password">
+                      <button onClick={() => { setResetTarget(user); setResetPw(''); }} disabled={isAccounting} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      title={isAccounting ? 'Admin only' : 'Reset password'}>
                         <KeyRound className="w-3.5 h-3.5" />
                       </button>
                       {user.is_active && (
-                        <button onClick={() => handleDeactivate(user)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="Deactivate user">
+                        <button onClick={() => handleDeactivate(user)} disabled={isAccounting} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title={isAccounting ? 'Admin only' : 'Deactivate user'}>
                           <ShieldOff className="w-3.5 h-3.5" />
                         </button>
                       )}
