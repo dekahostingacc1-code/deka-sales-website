@@ -32,6 +32,7 @@ import { stockTransferCreateSchema } from './schemas/stockTransferSchemas.js';
 import { shipmentCreateSchema, shipmentUpdateSchema } from './schemas/shipmentsSchemas.js';
 import { statusLogCreateSchema } from './schemas/statusLogSchemas.js';
 import { materialRequestCreateSchema, materialRequestUpdateSchema } from './schemas/materialRequestsSchemas.js';
+import { projectCreateSchema, projectUpdateSchema } from './schemas/projectsSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1921,7 +1922,7 @@ router.get('/projects', async (req, res) => {
   } catch (err) { console.error(err); return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.post('/projects', requireAdmin, async (req, res) => {
+router.post('/projects', requireAdmin, validate(projectCreateSchema, 'body'), async (req, res) => {
   try {
     const { title, location, client, status, description, start_date, end_date, employees, materials } = req.body;
     if (!title?.trim())    return res.status(400).json({ message: 'Project title is required.' });
@@ -1946,7 +1947,7 @@ router.post('/projects', requireAdmin, async (req, res) => {
   } catch (err) { console.error(err); return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.put('/projects/:id', requireAdmin, async (req, res) => {
+router.put('/projects/:id', requireAdmin, validate(idParamSchema, 'params'), validate(projectUpdateSchema, 'body'), async (req, res) => {
   try {
     const { title, location, client, status, description, start_date, end_date, employees, materials } = req.body;
     const { rows } = await pool.query(
