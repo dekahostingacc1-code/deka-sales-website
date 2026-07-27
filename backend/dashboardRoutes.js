@@ -1438,7 +1438,7 @@ router.put('/stocks/:id', requireAdmin, async (req, res) => {
 });
 
 // DELETE /stocks/:id — admin only
-router.delete('/stocks/:id', requireAdmin, async (req, res) => {
+router.delete('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
   const { id } = req.params;
   try {
     const { rowCount } = await pool.query(`DELETE FROM stocks WHERE id = $1`, [id]);
@@ -1534,7 +1534,7 @@ router.post('/incoming-requests', validateIncomingRequestModule, async (req, res
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.put('/incoming-requests/:id', requireAdmin, async (req, res) => {
+router.put('/incoming-requests/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
   try {
     const { action, note } = req.body;
     if (!['approved', 'rejected'].includes(action)) {
@@ -1972,7 +1972,7 @@ router.put('/projects/:id', requireAdmin, validate(idParamSchema, 'params'), val
   } catch (err) { console.error(err); return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.delete('/projects/:id', requireAdmin, async (req, res) => {
+router.delete('/projects/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
   try {
     const { rows } = await pool.query(`DELETE FROM projects WHERE id=$1 RETURNING id`, [req.params.id]);
     if (!rows[0]) return res.status(404).json({ message: 'Project not found.' });
@@ -2068,7 +2068,7 @@ router.patch('/notifications/read', async (req, res) => {
   }
 });
 
-router.patch('/notifications/:id/read', async (req, res) => {
+router.patch('/notifications/:id/read', validate(idParamSchema, 'params'), async (req, res) => {
   try {
     const { rowCount } = await pool.query(
       `UPDATE notifications SET is_read = true WHERE id = $1 AND user_id = $2`,
