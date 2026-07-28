@@ -33,6 +33,7 @@ import { shipmentCreateSchema, shipmentUpdateSchema } from './schemas/shipmentsS
 import { statusLogCreateSchema } from './schemas/statusLogSchemas.js';
 import { materialRequestCreateSchema, materialRequestUpdateSchema } from './schemas/materialRequestsSchemas.js';
 import { projectCreateSchema, projectUpdateSchema } from './schemas/projectsSchemas.js';
+import { changePasswordSchema } from './schemas/profileSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -86,7 +87,7 @@ router.get('/profile', async (req, res) => {
 
 // ── Change Password ───────────────────────────────────────────────────────────
 
-router.put('/profile/change-password', changePasswordLimiter, async (req, res) => {
+router.put('/profile/change-password', changePasswordLimiter, validate(changePasswordSchema, 'body'), async (req, res) => {
   const { current_password, new_password, confirm_password } = req.body;
   if (!current_password || !new_password || !confirm_password)
     return res.status(400).json({ message: 'All password fields are required.' });
