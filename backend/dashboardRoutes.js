@@ -34,6 +34,7 @@ import { statusLogCreateSchema } from './schemas/statusLogSchemas.js';
 import { materialRequestCreateSchema, materialRequestUpdateSchema } from './schemas/materialRequestsSchemas.js';
 import { projectCreateSchema, projectUpdateSchema } from './schemas/projectsSchemas.js';
 import { changePasswordSchema } from './schemas/profileSchemas.js';
+import { stockCreateSchema, stockUpdateSchema } from './schemas/stocksSchemas.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1345,7 +1346,7 @@ router.get('/stocks', async (req, res) => {
 });
 
 // POST /stocks — admin only
-router.post('/stocks', requireAdmin, async (req, res) => {
+router.post('/stocks', requireAdmin, validate(stockCreateSchema, 'body'), async (req, res) => {
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
   if (!sku?.trim())  return res.status(400).json({ message: 'SKU is required.' });
   if (!name?.trim()) return res.status(400).json({ message: 'Item name is required.' });
@@ -1401,7 +1402,7 @@ router.post('/stocks', requireAdmin, async (req, res) => {
 });
 
 // PUT /stocks/:id — admin only
-router.put('/stocks/:id', requireAdmin, async (req, res) => {
+router.put('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), validate(stockUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
   if (!sku?.trim())  return res.status(400).json({ message: 'SKU is required.' });
