@@ -15,12 +15,14 @@ import { requireAuth } from './authMiddleware.js';
 import { loginLimiter } from './rateLimiters.js';
 import { AUTH_COOKIE_NAME, authCookieOptions } from './cookieOptions.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
+import { validate } from './middleware/validate.js';
+import { loginSchema } from './schemas/authSchemas.js';
 
 const router = express.Router();
 
 // ── POST /api/auth/login ──────────────────────────────────────────────────────
 // loginLimiter throttles by IP before credentials are ever checked (Layer 1).
-router.post('/login', loginLimiter, async (req, res) => {
+router.post('/login', loginLimiter, validate(loginSchema, 'body'), async (req, res) => {
   const { email, password } = req.body;
 
   // Input validation

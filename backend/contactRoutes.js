@@ -10,6 +10,8 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { pool } from './db.js';
+import { validate } from './middleware/validate.js';
+import { contactSubmissionSchema } from './schemas/contactSchemas.js';
 
 const router = express.Router();
 
@@ -28,7 +30,7 @@ const contactLimiter = rateLimit({
 });
 
 // ── POST /api/contact ─────────────────────────────────────────────────────────
-router.post('/', contactLimiter, async (req, res) => {
+router.post('/', contactLimiter, validate(contactSubmissionSchema, 'body'), async (req, res) => {
   const { first_name, last_name, email, message } = req.body || {};
 
   if (!first_name?.trim() || !last_name?.trim() || !email?.trim() || !message?.trim()) {
@@ -58,3 +60,4 @@ router.post('/', contactLimiter, async (req, res) => {
 });
 
 export default router;
+
