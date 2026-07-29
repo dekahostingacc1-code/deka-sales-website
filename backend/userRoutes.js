@@ -18,6 +18,9 @@ import { requireAuth, requireAdmin } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createUserLimiter, resetPasswordLimiter } from './rateLimiters.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
+import { validate } from './middleware/validate.js';
+import { idParamSchema } from './schemas/common.js';
+import { userCreateSchema, userUpdateSchema, resetPasswordSchema } from './schemas/userSchemas.js';
 
 const router = express.Router();
 
@@ -84,7 +87,7 @@ router.get('/', async (req, res) => {
 // ── POST /api/users ───────────────────────────────────────────────────────────
 // createUserLimiter runs after requireAuth/requireAdmin (router.use above) —
 // only counts against an authenticated admin's own budget, not public traffic.
-router.post('/', createUserLimiter, async (req, res) => {
+router.post('/', createUserLimiter, validate(userCreateSchema, 'body'), async (req, res) => {
   const { username, email, password, role_id, branch_ids = [], is_active = true } = req.body;
 
   // Validate inputs
@@ -144,7 +147,7 @@ router.post('/', createUserLimiter, async (req, res) => {
 });
 
 // ── PUT /api/users/:id ────────────────────────────────────────────────────────
-router.put('/:id', async (req, res) => {
+router.put('/:id', validate(idParamSchema, 'params'), validate(userUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { username, email, role_id, branch_ids = [], is_active } = req.body;
 
@@ -199,7 +202,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // ── PATCH /api/users/:id/deactivate ──────────────────────────────────────────
-router.patch('/:id/deactivate', async (req, res) => {
+router.patch('/:id/deactivate', validate(idParamSchema, 'params'), async (req, res) => {
   const { id } = req.params;
   try {
     const { rowCount } = await pool.query(
@@ -221,7 +224,7 @@ router.patch('/:id/deactivate', async (req, res) => {
 });
 
 // ── POST /api/users/:id/reset-password ───────────────────────────────────────
-router.post('/:id/reset-password', resetPasswordLimiter, async (req, res) => {
+router.post('/:id/reset-password', resetPasswordLimiter, validate(idParamSchema, 'params'), validate(resetPasswordSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { password } = req.body;
 
