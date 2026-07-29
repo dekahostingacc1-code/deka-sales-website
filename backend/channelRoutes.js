@@ -30,6 +30,9 @@ import { Router } from 'express';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
+import { validate } from './middleware/validate.js';
+import { idParamSchema } from "./schemas/common.js";
+import { channelDiscussionParamsSchema, discussionCreateSchema, discussionMessageSchema, discussionReadSchema } from './schemas/channelSchemas.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -99,7 +102,7 @@ router.get('/', async (req, res) => {
 // ── DELETE /api/channels/:id/discussions/:did ─────────────────────────────────
 // Permanently deletes a discussion and all its messages (cascade handles cleanup).
 // Admin only. Returns 404 if discussion doesn't belong to the given channel.
-router.delete('/:id/discussions/:did', async (req, res) => {
+router.delete('/:id/discussions/:did', validate(channelDiscussionParamsSchema, 'params'), async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ message: 'Admin only.' });
 
   const channelId    = parseInt(req.params.id,  10);
@@ -169,7 +172,7 @@ router.get('/:id/discussions', async (req, res) => {
 //   - All-chat, admin → auto-approved immediately.
 //   - All-chat, non-admin → status = 'pending'; a row is also inserted into
 //     incoming_requests so the admin approval queue picks it up automatically.
-router.post('/:id/discussions', async (req, res) => {
+router.post('/:id/discussions', validate(idParamSchema, 'params'), validate(discussionCreateSchema, 'body'), async (req, res) => {
   const userId     = req.user.id;
   const isAdmin    = req.user.role === 'admin';
   const channelId  = parseInt(req.params.id, 10);
@@ -289,7 +292,7 @@ router.get('/:id/discussions/:did/messages', async (req, res) => {
 // ── POST /api/channels/:id/discussions/:did/messages ──────────────────────────
 // Posts a message to an approved discussion thread.
 // The discussion must already be approved; pending/rejected discussions block posting.
-router.post('/:id/discussions/:did/messages', async (req, res) => {
+router.post('/:id/discussions/:did/messages', validate(channelDiscussionParamsSchema, 'params'), validate(discussionMessageSchema, 'body'), async (req, res) => {
   const userId       = req.user.id;
   const isAdmin      = req.user.role === 'admin';
   const channelId    = parseInt(req.params.id,  10);
@@ -337,7 +340,7 @@ router.post('/:id/discussions/:did/messages', async (req, res) => {
 // ── POST /api/channels/:id/discussions/:did/read ───────────────────────────────
 // REST fallback for marking a discussion read when the socket is unavailable.
 // The socket handler (disc:mark_read) is the primary path; this is a safety net.
-router.post('/:id/discussions/:did/read', async (req, res) => {
+router.post('/:id/discussions/:did/read', validate(channelDiscussionParamsSchema, 'params'), validate(discussionReadSchema, 'body'), async (req, res) => {
   const userId       = req.user.id;
   const isAdmin      = req.user.role === 'admin';
   const channelId    = parseInt(req.params.id,  10);

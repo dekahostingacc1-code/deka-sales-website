@@ -25,6 +25,9 @@ import { Router } from 'express';
 import { pool } from './db.js';
 import { requireAuth } from './authMiddleware.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
+import { validate } from './middleware/validate.js';
+import { idParamSchema } from './schemas/common.js';
+import { startConversationSchema, sendMessageSchema } from './schemas/chatSchemas.js';
 
 const router = Router();
 
@@ -99,7 +102,7 @@ router.get('/conversations', async (req, res) => {
 // (idempotent — safe to call multiple times without creating duplicates).
 //
 // Body: { recipient_id: number }
-router.post('/conversations', async (req, res) => {
+router.post('/conversations', validate(startConversationSchema, 'body'), async (req, res) => {
   const senderId = req.user.id;
   const recipientId = parseInt(req.body.recipient_id, 10);
 
@@ -226,7 +229,7 @@ router.get('/conversations/:id/messages', async (req, res) => {
 // when WebSocket is unavailable.
 //
 // Body: { content: string }
-router.post('/conversations/:id/messages', async (req, res) => {
+router.post('/conversations/:id/messages', validate(idParamSchema, 'params'), validate(sendMessageSchema, 'body'), async (req, res) => {
   const userId         = req.user.id;
   const conversationId = parseInt(req.params.id, 10);
   const content        = req.body.content?.trim();
@@ -268,7 +271,7 @@ router.post('/conversations/:id/messages', async (req, res) => {
 // Marks every unread message from the OTHER user as read.
 // Called when the current user opens or focuses a conversation.
 // Returns the count of messages that were updated.
-router.patch('/conversations/:id/read', async (req, res) => {
+router.patch('/conversations/:id/read', validate(idParamSchema, 'params'), async (req, res) => {
   const userId         = req.user.id;
   const conversationId = parseInt(req.params.id, 10);
 
