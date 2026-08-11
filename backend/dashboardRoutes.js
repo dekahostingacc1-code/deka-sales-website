@@ -508,8 +508,16 @@ router.get('/material-requests', async (req, res) => {
        LEFT JOIN app_users u ON mr.created_by_user_id = u.id
        ${bw} ORDER BY date_requested DESC`
     );
-    const { rows: items } = await pool.query(`SELECT * FROM material_request_items ORDER BY request_id`);
-    return res.json(requests.map(r => ({ ...r, items: items.filter(i => i.request_id === r.id) })));
+    const ids = requests.map(r => r.id);
+    const { rows: items } = ids.length
+      ? await pool.query(`SELECT * FROM material_request_items WHERE request_id = ANY($1) ORDER BY request_id`, [ids])
+      : { rows: [] };
+    const itemsByRequestId = new Map();
+    for (const item of items) {
+      if (!itemsByRequestId.has(item.request_id)) itemsByRequestId.set(item.request_id, []);
+      itemsByRequestId.get(item.request_id).push(item);
+    }
+    return res.json(requests.map(r => ({ ...r, items: itemsByRequestId.get(r.id) || [] })));
   } catch (err) { console.error(err); return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
@@ -547,8 +555,15 @@ router.post('/material-requests', validate(materialRequestCreateSchema, 'body'),
        project_id || null, project_title || null, project_location || null]
     );
     const newId = rows[0].id;
-    for (const item of items) {
-      await client.query(`INSERT INTO material_request_items (request_id, name, qty, unit) VALUES ($1,$2,$3,$4)`, [newId, item.name, item.qty, item.unit]);
+    if (items.length) {
+      const values = [];
+      const params = [];
+      items.forEach((item, i) => {
+        const base = i * 4;
+        values.push(`($${base + 1},$${base + 2},$${base + 3},$${base + 4})`);
+        params.push(newId, item.name, item.qty, item.unit);
+      });
+      await client.query(`INSERT INTO material_request_items (request_id, name, qty, unit) VALUES ${values.join(',')}`, params);
     }
     await client.query('COMMIT');
     const { rows: itemRows } = await pool.query(`SELECT * FROM material_request_items WHERE request_id = $1`, [newId]);
@@ -1245,8 +1260,16 @@ router.get('/invoices', async (req, res) => {
     const { rows: invoices } = await pool.query(
       `SELECT i.*, u.username AS creator_username FROM invoices i LEFT JOIN app_users u ON i.created_by_user_id = u.id ${bw} ORDER BY issue_date DESC`
     );
-    const { rows: items } = await pool.query(`SELECT * FROM invoice_items ORDER BY invoice_id`);
-    return res.json(invoices.map(inv => ({ ...inv, items: items.filter(i => i.invoice_id === inv.id) })));
+    const ids = invoices.map(inv => inv.id);
+    const { rows: items } = ids.length
+      ? await pool.query(`SELECT * FROM invoice_items WHERE invoice_id = ANY($1) ORDER BY invoice_id`, [ids])
+      : { rows: [] };
+    const itemsByInvoiceId = new Map();
+    for (const item of items) {
+      if (!itemsByInvoiceId.has(item.invoice_id)) itemsByInvoiceId.set(item.invoice_id, []);
+      itemsByInvoiceId.get(item.invoice_id).push(item);
+    }
+    return res.json(invoices.map(inv => ({ ...inv, items: itemsByInvoiceId.get(inv.id) || [] })));
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
@@ -1267,11 +1290,15 @@ router.post('/invoices', validate(invoiceCreateSchema, 'body'), async (req, res)
        issue_date, due_date, paid_date||null, status||'unpaid', payment_method||null, req.user.id, branchId]
     );
     const newId = rows[0].id;
-    for (const item of items) {
-      await dbClient.query(
-        `INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,total) VALUES ($1,$2,$3,$4,$5)`,
-        [newId, item.description, item.quantity, item.unit_price, item.total]
-      );
+    if (items.length) {
+      const values = [];
+      const params = [];
+      items.forEach((item, i) => {
+        const base = i * 5;
+        values.push(`($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5})`);
+        params.push(newId, item.description, item.quantity, item.unit_price, item.total);
+      });
+      await dbClient.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,total) VALUES ${values.join(',')}`, params);
     }
     await dbClient.query('COMMIT');
     const { rows: itemRows } = await pool.query(`SELECT * FROM invoice_items WHERE invoice_id = $1`, [newId]);
