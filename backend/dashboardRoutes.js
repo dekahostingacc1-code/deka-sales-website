@@ -95,8 +95,8 @@ router.put('/profile/change-password', changePasswordLimiter, validate(changePas
     return res.status(400).json({ message: 'All password fields are required.' });
   if (new_password !== confirm_password)
     return res.status(400).json({ message: 'New password and confirmation do not match.' });
-  if (new_password.length < 6)
-    return res.status(400).json({ message: 'New password must be at least 6 characters.' });
+  if (new_password.length < 8)
+    return res.status(400).json({ message: 'New password must be at least 8 characters.' });
 
   try {
     const { rows } = await pool.query('SELECT password_hash FROM app_users WHERE id = $1', [req.user.id]);

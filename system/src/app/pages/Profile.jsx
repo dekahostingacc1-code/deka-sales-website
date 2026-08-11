@@ -70,8 +70,8 @@ export function Profile() {
       return setPwError('All password fields are required.');
     if (pwForm.new_password !== pwForm.confirm_password)
       return setPwError('New password and confirmation do not match.');
-    if (pwForm.new_password.length < 6)
-      return setPwError('New password must be at least 6 characters.');
+    if (pwForm.new_password.length < 8)
+      return setPwError('New password must be at least 8 characters.');
 
     setPwLoading(true);
     try {
