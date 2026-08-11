@@ -91,12 +91,6 @@ router.get('/profile', async (req, res) => {
 
 router.put('/profile/change-password', changePasswordLimiter, validate(changePasswordSchema, 'body'), async (req, res) => {
   const { current_password, new_password, confirm_password } = req.body;
-  if (!current_password || !new_password || !confirm_password)
-    return res.status(400).json({ message: 'All password fields are required.' });
-  if (new_password !== confirm_password)
-    return res.status(400).json({ message: 'New password and confirmation do not match.' });
-  if (new_password.length < 8)
-    return res.status(400).json({ message: 'New password must be at least 8 characters.' });
 
   try {
     const { rows } = await pool.query('SELECT password_hash FROM app_users WHERE id = $1', [req.user.id]);
@@ -527,9 +521,6 @@ router.post('/material-requests', validate(materialRequestCreateSchema, 'body'),
           payment_mode, payment_details, terms_accepted,
           project_id, project_title, project_location,
           items = [] } = req.body;
-  if (!ref?.trim()) return res.status(400).json({ message: 'Reference number is required.' });
-  if (!requested_by?.trim()) return res.status(400).json({ message: 'Requested by is required.' });
-  if (!date_requested || !isValidDate(date_requested)) return res.status(400).json({ message: 'Valid date requested is required.' });
 
   const branchContext = await getBranchContext(req);
   const branchError = blockMultiBranchWrite(branchContext, req.query.branch_id);
@@ -1376,9 +1367,6 @@ router.get('/stocks', async (req, res) => {
 // POST /stocks — admin only
 router.post('/stocks', requireAdmin, validate(stockCreateSchema, 'body'), async (req, res) => {
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
-  if (!sku?.trim())  return res.status(400).json({ message: 'SKU is required.' });
-  if (!name?.trim()) return res.status(400).json({ message: 'Item name is required.' });
-  if (qty == null || isNaN(Number(qty))) return res.status(400).json({ message: 'Valid quantity is required.' });
 
   const { branchId } = await getBranchContext(req);
   try {
@@ -1433,9 +1421,6 @@ router.post('/stocks', requireAdmin, validate(stockCreateSchema, 'body'), async 
 router.put('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), validate(stockUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
-  if (!sku?.trim())  return res.status(400).json({ message: 'SKU is required.' });
-  if (!name?.trim()) return res.status(400).json({ message: 'Item name is required.' });
-  if (qty == null || isNaN(Number(qty))) return res.status(400).json({ message: 'Valid quantity is required.' });
 
   try {
     const { rows } = await pool.query(
@@ -1955,8 +1940,6 @@ router.get('/projects', async (req, res) => {
 router.post('/projects', requireAdmin, validate(projectCreateSchema, 'body'), async (req, res) => {
   try {
     const { title, location, client, status, description, start_date, end_date, employees, materials } = req.body;
-    if (!title?.trim())    return res.status(400).json({ message: 'Project title is required.' });
-    if (!location?.trim()) return res.status(400).json({ message: 'Location is required.' });
     const { rows } = await pool.query(
       `INSERT INTO projects (title, location, client, status, description, start_date, end_date, employees, materials, created_by_user_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,

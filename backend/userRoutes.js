@@ -32,14 +32,6 @@ const SALT_ROUNDS = 12;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function validateEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-function validatePassword(password) {
-  return typeof password === 'string' && password.length >= 8;
-}
-
 // Fetch a user with their branch_ids array
 async function getUserById(id) {
   const { rows } = await pool.query(
@@ -89,13 +81,6 @@ router.get('/', async (req, res) => {
 // only counts against an authenticated admin's own budget, not public traffic.
 router.post('/', createUserLimiter, validate(userCreateSchema, 'body'), async (req, res) => {
   const { username, email, password, role_id, branch_ids = [], is_active = true } = req.body;
-
-  // Validate inputs
-  if (!username?.trim()) return res.status(400).json({ message: 'Username is required.' });
-  if (!email?.trim() || !validateEmail(email)) return res.status(400).json({ message: 'Valid email is required.' });
-  if (!validatePassword(password)) return res.status(400).json({ message: 'Password must be at least 8 characters.' });
-  if (!role_id) return res.status(400).json({ message: 'Role is required.' });
-  if (!Array.isArray(branch_ids) || branch_ids.length === 0) return res.status(400).json({ message: 'At least one branch is required.' });
 
   const client = await pool.connect();
   try {
@@ -150,11 +135,6 @@ router.post('/', createUserLimiter, validate(userCreateSchema, 'body'), async (r
 router.put('/:id', validate(idParamSchema, 'params'), validate(userUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { username, email, role_id, branch_ids = [], is_active } = req.body;
-
-  if (!username?.trim()) return res.status(400).json({ message: 'Username is required.' });
-  if (!email?.trim() || !validateEmail(email)) return res.status(400).json({ message: 'Valid email is required.' });
-  if (!role_id) return res.status(400).json({ message: 'Role is required.' });
-  if (!Array.isArray(branch_ids) || branch_ids.length === 0) return res.status(400).json({ message: 'At least one branch is required.' });
 
   const client = await pool.connect();
   try {
@@ -227,10 +207,6 @@ router.patch('/:id/deactivate', validate(idParamSchema, 'params'), async (req, r
 router.post('/:id/reset-password', resetPasswordLimiter, validate(idParamSchema, 'params'), validate(resetPasswordSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { password } = req.body;
-
-  if (!validatePassword(password)) {
-    return res.status(400).json({ message: 'Password must be at least 8 characters.' });
-  }
 
   try {
     const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
