@@ -94,8 +94,8 @@ export function blockMultiBranchWrite({ isAdmin, branchIds }, clientBranchId) {
 }
 
 /**
- * resolveWriteBranchId - resolves the exact branch_id a new record must be 
- * written under. Unlike getBranchContext (read-scoping, null = "all branches")
+ * resolveWriteBranchId - resolves the exact branch_id a new record must be
+ * written under. Unlike getBranchContext (read-scoping, null = "all branches"
  * allowed), a write must always resolve to exactly one concrete, active branch or fail.
  * 
  * Non-admin: DB-assigned branch only (user_branches). For exactly one 
@@ -107,7 +107,7 @@ export function blockMultiBranchWrite({ isAdmin, branchIds }, clientBranchId) {
  * Falls back to the same loud failure as before if no valid selection was
  * supplied yet.
  * Admin: no DB-assigned branch exists, so it must come from the client -
- * validated as a real, active branches row, nto just checked for presence.
+ * validated as a real, active branches row, not just checked for presence.
  */
 export async function resolveWriteBranchId(req, clientBranchId) {
   const isAdmin = req.user.role === 'admin';

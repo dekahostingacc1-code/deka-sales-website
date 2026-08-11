@@ -32,8 +32,8 @@ export function BranchDesignationSelector() {
         window.location.reload();
     };
 
-        // Only relevant when the user actually has nore than one branch - 
-        // single -branch non-admins are handled by Layout.jsx's existing static 
+        // Only relevant when the user actually has more than one branch -
+        // single-branch non-admins are handled by Layout.jsx's existing static 
         // pill, admins by BranchSelector. Self-guarded here too, not just left to 
         // whatever renders this component.
         if (branches.length <= 1) return null;
