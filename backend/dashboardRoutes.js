@@ -14,7 +14,7 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { requireAuth, requireAdmin, requireAccounting, getBranchContext, resolveWriteBranchId, blockMultiBranchWrite } from './authMiddleware.js';
+import { requireAuth, requireAdmin, requireAccounting, requireRole, getBranchContext, resolveWriteBranchId, blockMultiBranchWrite } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createNotification, notifyAdmins, notifyBranchUsers, notifyAccounting } from './notificationHelper.js';
 import { changePasswordLimiter } from './rateLimiters.js';
@@ -40,6 +40,11 @@ import { stockCreateSchema, stockUpdateSchema } from './schemas/stocksSchemas.js
 const router = express.Router();
 router.use(requireAuth);
 router.use(doubleCsrfProtection);
+
+// Full access for both roles — used where accounting has been granted the
+// same write access as admin (incoming-requests approve/reject, stocks CRUD).
+// Distinct from requireAdmin (admin-only) and requireAccounting (accounting-only).
+const requireAdminOrAccounting = requireRole('admin', 'accounting');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -160,12 +165,12 @@ router.get('/dashboard/summary', async (req, res) => {
 
     // Build module cards dynamically from live counts
     const moduleCards = [
-      { path: '/accounting',        label: 'Transactions',      icon: 'DollarSign',   color: 'bg-blue-500',   count: Number(c.transactions_count),      sub: `Income: Php ${Number(c.total_income).toLocaleString()}` },
-      { path: '/logistics-incoming',label: 'Incoming',          icon: 'PackageSearch',color: 'bg-violet-500', count: Number(c.orders_count) + Number(c.deliveries_count), sub: `${c.processing_orders} processing` },
-      { path: '/logistics-outgoing',label: 'Outgoing',          icon: 'Truck',        color: 'bg-cyan-500',   count: Number(c.shipments_count),          sub: 'Total shipments' },
-      { path: '/material-request',  label: 'Material Requests', icon: 'ClipboardList',color: 'bg-amber-500',  count: Number(c.material_requests_count),  sub: `${c.pending_material_requests} pending` },
-      { path: '/disbursement',      label: 'Disbursements',     icon: 'Wallet',       color: 'bg-teal-500',   count: Number(c.disbursements_count),      sub: `${c.pending_disbursements} pending` },
-      { path: '/billing',           label: 'Invoices',          icon: 'Receipt',      color: 'bg-rose-500',   count: Number(c.invoices_count),           sub: `${c.unpaid_invoices} unpaid` },
+      { path: '/accounting',         label: 'Transactions',      icon: 'DollarSign',   color: 'bg-blue-500',   count: Number(c.transactions_count),      sub: `Income: Php ${Number(c.total_income).toLocaleString()}` },
+      { path: '/logistics-incoming', label: 'Incoming',          icon: 'PackageSearch',color: 'bg-violet-500', count: Number(c.orders_count) + Number(c.deliveries_count), sub: `${c.processing_orders} processing` },
+      { path: '/logistics-outgoing', label: 'Outgoing',          icon: 'Truck',        color: 'bg-cyan-500',   count: Number(c.shipments_count),          sub: 'Total shipments' },
+      { path: '/material-request',   label: 'Material Requests', icon: 'ClipboardList',color: 'bg-amber-500',  count: Number(c.material_requests_count),  sub: `${c.pending_material_requests} pending` },
+      { path: '/disbursement',       label: 'Disbursements',     icon: 'Wallet',       color: 'bg-teal-500',   count: Number(c.disbursements_count),      sub: `${c.pending_disbursements} pending` },
+      { path: '/billing',            label: 'Invoices',          icon: 'Receipt',      color: 'bg-rose-500',   count: Number(c.invoices_count),           sub: `${c.unpaid_invoices} unpaid` },
     ];
 
     return res.json({ moduleCards, moduleCounts: c });
@@ -624,7 +629,7 @@ async function executeStockTransfer(client, items, from_branch, to_branch, userI
 }
 
 // POST /stocks/transfer — admin only: immediate stock transfer with qty deduction
-router.post('/stocks/transfer', requireAdmin, validate(stockTransferCreateSchema, 'body'), async (req, res) => {
+router.post('/stocks/transfer', requireAdminOrAccounting, validate(stockTransferCreateSchema, 'body'), async (req, res) => {
   const { ref, requested_by, from_branch, to_branch, from_branch_label, to_branch_label, items, priority, note } = req.body;
 
   const client = await pool.connect();
@@ -1334,11 +1339,36 @@ router.put('/invoices/:id', requireAdmin, validate(idParamSchema, 'params'), val
 // When an explicit ?branch_id is provided (e.g. from the stock-transfer picker),
 // use it directly so non-admin users can browse stocks on any branch.
 // getBranchContext ignores this param for single-branch users, causing stale results.
+//
+// No explicit ?branch_id, multi-branch non-admin (staff/accounting with 2+
+// user_branches rows): read scoping covers every assigned branch, not one.
+// getBranchContext's own branchId field is write-attribution's "which single
+// branch does a new record belong to" answer (correctly a single value there,
+// per getBranchDesignation()/BranchDesignationSelector on the client) — reusing
+// it here for reads silently narrowed multi-branch accounts to whichever
+// assigned branch has the lowest id. Using branchIds (the full assigned set,
+// already returned by getBranchContext) instead, only for this one query.
 router.get('/stocks', async (req, res) => {
   try {
     const explicitBranch = parseInt(req.query.branch_id, 10);
-    const branchId = explicitBranch || (await getBranchContext(req)).branchId;
-    const bw = branchId != null ? `WHERE s.branch_id = ${branchId}` : '';
+    let bw = '';
+    let params = [];
+    if (explicitBranch) {
+      bw = 'WHERE s.branch_id = $1';
+      params = [explicitBranch];
+    } else {
+      const { branchId, isAdmin, branchIds } = await getBranchContext(req);
+      if (!isAdmin && branchIds.length > 1) {
+        bw = 'WHERE s.branch_id = ANY($1)';
+        params = [branchIds];
+      } else if (branchId != null) {
+        bw = 'WHERE s.branch_id = $1';
+        params = [branchId];
+      }
+      // else: admin with no branch_id (sees everything, unchanged), or a
+      // non-admin with zero assigned branches (pre-existing edge case,
+      // unchanged) — both already fall through to no filter.
+    }
     const { rows } = await pool.query(
       `SELECT s.*,
               b.branch_name,
@@ -1355,7 +1385,8 @@ router.get('/stocks', async (req, res) => {
        LEFT JOIN app_users cu ON s.created_by_user_id       = cu.id
        LEFT JOIN app_users mu ON s.last_modified_by_user_id = mu.id
        ${bw}
-       ORDER BY s.name`
+       ORDER BY s.name`,
+      params
     );
     return res.json(rows);
   } catch (err) {
@@ -1365,7 +1396,7 @@ router.get('/stocks', async (req, res) => {
 });
 
 // POST /stocks — admin only
-router.post('/stocks', requireAdmin, validate(stockCreateSchema, 'body'), async (req, res) => {
+router.post('/stocks', requireAdminOrAccounting, validate(stockCreateSchema, 'body'), async (req, res) => {
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
 
   const { branchId } = await getBranchContext(req);
@@ -1418,7 +1449,7 @@ router.post('/stocks', requireAdmin, validate(stockCreateSchema, 'body'), async 
 });
 
 // PUT /stocks/:id — admin only
-router.put('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), validate(stockUpdateSchema, 'body'), async (req, res) => {
+router.put('/stocks/:id', requireAdminOrAccounting, validate(idParamSchema, 'params'), validate(stockUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { sku, name, category, qty, unit, min_qty, location, last_updated } = req.body;
 
@@ -1453,7 +1484,7 @@ router.put('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), valid
 });
 
 // DELETE /stocks/:id — admin only
-router.delete('/stocks/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
+router.delete('/stocks/:id', requireAdminOrAccounting, validate(idParamSchema, 'params'), async (req, res) => {
   const { id } = req.params;
   try {
     const { rowCount } = await pool.query(`DELETE FROM stocks WHERE id = $1`, [id]);
@@ -1495,6 +1526,8 @@ router.get('/all-branches', async (req, res) => {
 router.get('/incoming-requests', async (req, res) => {
   try {
     let rows;
+    // Admin: everything, unconditionally — correct as-is, no branch concept
+    // applies to admin.
     if (req.user.role === 'admin') {
       const result = await pool.query(`
         SELECT ir.*, u.username AS submitted_by, b.branch_name
@@ -1505,6 +1538,22 @@ router.get('/incoming-requests', async (req, res) => {
           CASE WHEN ir.status = 'pending' THEN 0 ELSE 1 END,
           ir.created_at DESC
       `);
+      rows = result.rows;
+    } else if (req.user.role === 'accounting') {
+      // Scoped to this account's actual user_branches assignments, not a
+      // blanket "same as admin" grant — a single-branch accounting account
+      // was previously seeing every branch's requests, not just their own.
+      const { branchIds } = await getBranchContext(req);
+      const result = await pool.query(`
+        SELECT ir.*, u.username AS submitted_by, b.branch_name
+        FROM incoming_requests ir
+        LEFT JOIN app_users u ON ir.submitted_by_user_id = u.id
+        LEFT JOIN branches b ON ir.branch_id = b.id
+        WHERE ir.branch_id = ANY($1)
+        ORDER BY
+          CASE WHEN ir.status = 'pending' THEN 0 ELSE 1 END,
+          ir.created_at DESC
+      `, [branchIds]);
       rows = result.rows;
     } else {
       const result = await pool.query(`
@@ -1549,7 +1598,7 @@ router.post('/incoming-requests', validateIncomingRequestModule, async (req, res
   } catch (err) { return res.status(500).json({ message: 'Internal server error.' }); }
 });
 
-router.put('/incoming-requests/:id', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
+router.put('/incoming-requests/:id', requireAdminOrAccounting, validate(idParamSchema, 'params'), async (req, res) => {
   try {
     const { action, note } = req.body;
     if (!['approved', 'rejected'].includes(action)) {
