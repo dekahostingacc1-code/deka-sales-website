@@ -42,6 +42,15 @@ function RequireAdmin({ children }) {
   return children;
 }
 
+// Strictly admin — unlike RequireAdmin above (which also allows accounting),
+// this is for the one page accounting should not have at all: Edit Approvals.
+function RequireAdminOnly({ children }) {
+  const user = getUser();
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== 'admin') return <Navigate to="/" replace />;
+  return children;
+}
+
 // Allows admin AND accounting role — used for finance pages accessible to both.
 function RequireFinanceAccess({ children }) {
   const user = getUser();
@@ -66,7 +75,7 @@ export const router = createBrowserRouter([
       { path: 'disbursement', Component: DisbursementFund },
       { path: 'billing', element: <RequireFinanceAccess><Billing /></RequireFinanceAccess> },
       { path: 'profile', Component: Profile },
-      { path: 'admin/approvals', element: <RequireAdmin><AdminApprovals /></RequireAdmin> },
+      { path: 'admin/approvals', element: <RequireAdminOnly><AdminApprovals /></RequireAdminOnly> },
       { path: 'admin/dashboard', element: <RequireAdmin><AdminDashboard /></RequireAdmin> },
       { path: 'admin/users', element: <RequireAdmin><UserManagement /></RequireAdmin> },
       { path: 'admin/incoming-requests', element: <RequireAdmin><IncomingRequest /></RequireAdmin> },

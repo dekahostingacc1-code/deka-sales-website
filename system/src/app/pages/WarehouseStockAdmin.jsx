@@ -78,8 +78,6 @@ const emptyForm = {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function WarehouseStockAdmin() {
-  const currentUser = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; } })();
-  const isAccounting = currentUser.role === 'accounting';
   const [stocks, setStocks]           = useState([]);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState('');
@@ -255,7 +253,6 @@ export function WarehouseStockAdmin() {
           <option value="current">Current Branch</option>
           <option value="all">All Branches</option>
         </select>
-        {!isAccounting && (
         <button
           onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors ml-auto"
@@ -263,7 +260,6 @@ export function WarehouseStockAdmin() {
         >
           <Plus className="w-4 h-4" /> Add Stock Item
         </button>
-        )}
       </div>
 
       {/* Table */}
@@ -293,13 +289,11 @@ export function WarehouseStockAdmin() {
                       <Package className="w-10 h-10 text-slate-200 mx-auto mb-3" />
                       <p className="text-slate-400" style={{ fontSize: '14px' }}>No stock items found.</p>
 
-                      {!isAccounting && (
                       <button onClick={openCreate}
                         className="mt-3 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600"
                         style={{ fontSize: '13px' }}>
                         Add First Item
                       </button>
-                    )}
                     </td>
                   </tr>
                 ) : filtered.map(s => (
@@ -336,14 +330,14 @@ export function WarehouseStockAdmin() {
                     <td className="px-4 py-3"><StatusPill status={s.status} /></td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        <button onClick={() => openEdit(s)} disabled={isAccounting}
-                          className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                          title={isAccounting ? 'Admin only' : 'Edit'}>
+                        <button onClick={() => openEdit(s)}
+                          className="p-1.5 text-slate-400 hover:text-orange-500 hover:bg-orange-50 rounded-lg transition-colors"
+                          title="Edit">
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => setConfirm(s)} disabled={isAccounting}
-                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                          title={isAccounting ? 'Admin only' : 'Delete'}>
+                        <button onClick={() => setConfirm(s)}
+                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>

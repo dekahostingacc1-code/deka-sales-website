@@ -1,20 +1,24 @@
 /**
  * userRoutes.js
- * All routes here require: requireAuth + requireAdmin middleware.
+ * All routes require requireAuth. Read (GET) routes additionally require
+ * admin or accounting (requireRole); write routes (create/update/deactivate/
+ * reset-password) require admin only (requireAdmin). Accounting gets
+ * read-only visibility into Account Management — enforced here, not just
+ * hidden in the UI.
  *
- * GET    /api/users                  — list all users
- * POST   /api/users                  — create user
- * PUT    /api/users/:id              — update user
- * PATCH  /api/users/:id/deactivate   — deactivate user
- * POST   /api/users/:id/reset-password — reset password
- * GET    /api/roles                  — list roles
- * GET    /api/branches               — list active branches
+ * GET    /api/users                  — list all users            (admin, accounting)
+ * POST   /api/users                  — create user                (admin only)
+ * PUT    /api/users/:id              — update user                (admin only)
+ * PATCH  /api/users/:id/deactivate   — deactivate user             (admin only)
+ * POST   /api/users/:id/reset-password — reset password            (admin only)
+ * GET    /api/roles                  — list roles                (admin, accounting)
+ * GET    /api/branches               — list active branches      (admin, accounting)
  */
 
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { requireAuth, requireAdmin } from './authMiddleware.js';
+import { requireAuth, requireAdmin, requireRole } from './authMiddleware.js';
 import { logAudit } from './auditHelper.js';
 import { createUserLimiter, resetPasswordLimiter } from './rateLimiters.js';
 import { doubleCsrfProtection } from './csrfProtection.js';
@@ -24,9 +28,13 @@ import { userCreateSchema, userUpdateSchema, resetPasswordSchema } from './schem
 
 const router = express.Router();
 
-// Apply auth + admin guard to ALL routes in this file
-router.use(requireAuth, requireAdmin);
+// Only auth is blanket here — role is enforced per-route below, since GET
+// and write routes now have different requirements (admin+accounting vs
+// admin-only).
+router.use(requireAuth);
 router.use(doubleCsrfProtection);
+
+const requireAdminOrAccounting = requireRole('admin', 'accounting');
 
 const SALT_ROUNDS = 12;
 
@@ -53,7 +61,7 @@ async function getUserById(id) {
 }
 
 // ── GET /api/users ────────────────────────────────────────────────────────────
-router.get('/', async (req, res) => {
+router.get('/', requireAdminOrAccounting, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT u.id, u.username, u.email, u.role_id, u.is_active,
@@ -79,7 +87,7 @@ router.get('/', async (req, res) => {
 // ── POST /api/users ───────────────────────────────────────────────────────────
 // createUserLimiter runs after requireAuth/requireAdmin (router.use above) —
 // only counts against an authenticated admin's own budget, not public traffic.
-router.post('/', createUserLimiter, validate(userCreateSchema, 'body'), async (req, res) => {
+router.post('/', requireAdmin, createUserLimiter, validate(userCreateSchema, 'body'), async (req, res) => {
   const { username, email, password, role_id, branch_ids = [], is_active = true } = req.body;
 
   const client = await pool.connect();
@@ -132,7 +140,7 @@ router.post('/', createUserLimiter, validate(userCreateSchema, 'body'), async (r
 });
 
 // ── PUT /api/users/:id ────────────────────────────────────────────────────────
-router.put('/:id', validate(idParamSchema, 'params'), validate(userUpdateSchema, 'body'), async (req, res) => {
+router.put('/:id', requireAdmin, validate(idParamSchema, 'params'), validate(userUpdateSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { username, email, role_id, branch_ids = [], is_active } = req.body;
 
@@ -182,7 +190,7 @@ router.put('/:id', validate(idParamSchema, 'params'), validate(userUpdateSchema,
 });
 
 // ── PATCH /api/users/:id/deactivate ──────────────────────────────────────────
-router.patch('/:id/deactivate', validate(idParamSchema, 'params'), async (req, res) => {
+router.patch('/:id/deactivate', requireAdmin, validate(idParamSchema, 'params'), async (req, res) => {
   const { id } = req.params;
   try {
     const { rowCount } = await pool.query(
@@ -204,7 +212,7 @@ router.patch('/:id/deactivate', validate(idParamSchema, 'params'), async (req, r
 });
 
 // ── POST /api/users/:id/reset-password ───────────────────────────────────────
-router.post('/:id/reset-password', resetPasswordLimiter, validate(idParamSchema, 'params'), validate(resetPasswordSchema, 'body'), async (req, res) => {
+router.post('/:id/reset-password', requireAdmin, resetPasswordLimiter, validate(idParamSchema, 'params'), validate(resetPasswordSchema, 'body'), async (req, res) => {
   const { id } = req.params;
   const { password } = req.body;
 
@@ -231,7 +239,7 @@ router.post('/:id/reset-password', resetPasswordLimiter, validate(idParamSchema,
 });
 
 // ── GET /api/roles ────────────────────────────────────────────────────────────
-router.get('/roles', async (req, res) => {
+router.get('/roles', requireAdminOrAccounting, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT id, role_name, description FROM roles ORDER BY role_name`
@@ -244,7 +252,7 @@ router.get('/roles', async (req, res) => {
 });
 
 // ── GET /api/branches ─────────────────────────────────────────────────────────
-router.get('/branches', async (req, res) => {
+router.get('/branches', requireAdminOrAccounting, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT id, branch_code, branch_name, city FROM branches WHERE is_active = true ORDER BY branch_name`

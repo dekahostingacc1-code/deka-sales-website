@@ -153,7 +153,9 @@ function buildNavGroups(isAdmin, isAccounting) {
       items: [
         { to: '/admin/incoming-requests', label: 'Incoming Requests', icon: Inbox },
         { to: '/admin/users', label: 'Account Management', icon: Users },
-        { to: '/admin/approvals', label: 'Edit Approvals', icon: ShieldCheck },
+        // Admin only — accounting shouldn't have Edit Approvals at all,
+        // not even read-only (unlike the other 4 items in this group).
+        ...(isAdmin ? [{ to: '/admin/approvals', label: 'Edit Approvals', icon: ShieldCheck }] : []),
         { to: '/admin/warehouse', label: 'Warehouse Stock', icon: Warehouse },
         { to: '/admin/projects', label: 'Project Management', icon: FolderKanban },
       ],
