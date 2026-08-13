@@ -1523,11 +1523,18 @@ router.get('/all-branches', async (req, res) => {
 // POST /incoming-requests       — employee submits a new request (status = pending)
 // PUT  /incoming-requests/:id   — admin approves or rejects
 
-router.get('/incoming-requests', async (req, res) => {
+// Admin + accounting only — staff has no legitimate UI path to this page
+// (fetchIncomingRequests() is only ever called from IncomingRequest.jsx,
+// itself gated to admin/accounting) and no use case even for their own
+// submissions, which already show up correctly-scoped in the underlying
+// resource's own list (e.g. GET /material-requests). Explicit 403 here
+// instead of an implicit "everyone else sees only their own" fallback,
+// matching every other role-restricted page in this file rather than being
+// the one exception that fails open for any future role.
+router.get('/incoming-requests', requireAdminOrAccounting, async (req, res) => {
   try {
     let rows;
-    // Admin: everything, unconditionally — correct as-is, no branch concept
-    // applies to admin.
+    // Admin: everything, unconditionally — no branch concept applies to admin.
     if (req.user.role === 'admin') {
       const result = await pool.query(`
         SELECT ir.*, u.username AS submitted_by, b.branch_name
@@ -1539,10 +1546,12 @@ router.get('/incoming-requests', async (req, res) => {
           ir.created_at DESC
       `);
       rows = result.rows;
-    } else if (req.user.role === 'accounting') {
-      // Scoped to this account's actual user_branches assignments, not a
-      // blanket "same as admin" grant — a single-branch accounting account
-      // was previously seeing every branch's requests, not just their own.
+    } else {
+      // accounting — requireAdminOrAccounting guarantees no other role
+      // reaches here. Scoped to this account's actual user_branches
+      // assignments, not a blanket "same as admin" grant — a single-branch
+      // accounting account was previously seeing every branch's requests,
+      // not just their own.
       const { branchIds } = await getBranchContext(req);
       const result = await pool.query(`
         SELECT ir.*, u.username AS submitted_by, b.branch_name
@@ -1554,16 +1563,6 @@ router.get('/incoming-requests', async (req, res) => {
           CASE WHEN ir.status = 'pending' THEN 0 ELSE 1 END,
           ir.created_at DESC
       `, [branchIds]);
-      rows = result.rows;
-    } else {
-      const result = await pool.query(`
-        SELECT ir.*, u.username AS submitted_by, b.branch_name
-        FROM incoming_requests ir
-        LEFT JOIN app_users u ON ir.submitted_by_user_id = u.id
-        LEFT JOIN branches b ON ir.branch_id = b.id
-        WHERE ir.submitted_by_user_id = $1
-        ORDER BY ir.created_at DESC
-      `, [req.user.id]);
       rows = result.rows;
     }
     return res.json(rows);
