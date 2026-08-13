@@ -166,8 +166,8 @@ router.get('/dashboard/summary', async (req, res) => {
     // Build module cards dynamically from live counts
     const moduleCards = [
       { path: '/accounting',         label: 'Transactions',      icon: 'DollarSign',   color: 'bg-blue-500',   count: Number(c.transactions_count),      sub: `Income: Php ${Number(c.total_income).toLocaleString()}` },
-      { path: '/logistics-incoming', label: 'Incoming',          icon: 'PackageSearch',color: 'bg-violet-500', count: Number(c.orders_count) + Number(c.deliveries_count), sub: `${c.processing_orders} processing` },
-      { path: '/logistics-outgoing', label: 'Outgoing',          icon: 'Truck',        color: 'bg-cyan-500',   count: Number(c.shipments_count),          sub: 'Total shipments' },
+      { path: '/logistics/incoming', label: 'Incoming',          icon: 'PackageSearch',color: 'bg-violet-500', count: Number(c.orders_count) + Number(c.deliveries_count), sub: `${c.processing_orders} processing` },
+      { path: '/logistics/outgoing', label: 'Outgoing',          icon: 'Truck',        color: 'bg-cyan-500',   count: Number(c.shipments_count),          sub: 'Total shipments' },
       { path: '/material-request',   label: 'Material Requests', icon: 'ClipboardList',color: 'bg-amber-500',  count: Number(c.material_requests_count),  sub: `${c.pending_material_requests} pending` },
       { path: '/disbursement',       label: 'Disbursements',     icon: 'Wallet',       color: 'bg-teal-500',   count: Number(c.disbursements_count),      sub: `${c.pending_disbursements} pending` },
       { path: '/billing',            label: 'Invoices',          icon: 'Receipt',      color: 'bg-rose-500',   count: Number(c.invoices_count),           sub: `${c.unpaid_invoices} unpaid` },
