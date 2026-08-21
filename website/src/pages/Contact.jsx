@@ -16,7 +16,7 @@ const offices = [
   { city: 'Bacolod',  address: 'Warlen Building, Greenplains Alijis National Road, Bacolod City 6100, Negros Occidental', phone: '0919-991-0946' },
   { city: 'Iloilo',   address: 'Corner El 98 St. & Aquino Drive, Taft North Mandurriao, Iloilo City',                     phone: '0998-553-2788' },
   { city: 'Palawan',  address: 'Door A, Plaza Feliz, National Highway, San Pedro, Puerto Princessa, Palawan',              phone: '0920-739-2275' },
-  { city: 'Makati',   address: 'Warlen Building, Greenplains Alijis National Road, Bacolod City 6100',                    phone: '0917-3100-745' },
+  { city: 'Makati',   address: 'Gen. G. Del Pilar St, Makati City, Metro Manila',                                          phone: '0917-3100-745' },
 ];
 
 const Contact = () => {
