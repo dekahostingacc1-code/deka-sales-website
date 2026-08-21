@@ -73,6 +73,7 @@ if (process.env.NODE_ENV === 'production' && (!process.env.FRONTEND_URL || !proc
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:5173', // system (employee) app
   process.env.WEBSITE_URL  || 'http://localhost:3000',  // public marketing site
+  'https://deka-sales-portal.vercel.app'
 ];
 
 // Trust the first reverse-proxy hop (Railway/Render) so req.ip reflects the
@@ -106,21 +107,35 @@ setIO(io);
 // helmet() defaults are fine here — this is a pure JSON API (no HTML pages
 // rendered by this server), so the default CSP/HSTS/etc. headers are just a
 // baseline hardening layer with nothing to conflict with.
-app.use(helmet());
+
+// app.use(cors({
+//   origin(origin, callback) {
+//     // No origin header (e.g. curl, server-to-server) — allow.
+//     // Disallowed origins get `allow: false`, not a thrown error — the cors
+//     // package just omits the CORS headers (browser blocks it client-side)
+//     // instead of surfacing a 500 with a stack trace.
+//     callback(null, !origin || allowedOrigins.includes(origin));
+//   },
+//   credentials: true,
+// }));
 
 app.use(cors({
   origin(origin, callback) {
-    // No origin header (e.g. curl, server-to-server) — allow.
-    // Disallowed origins get `allow: false`, not a thrown error — the cors
-    // package just omits the CORS headers (browser blocks it client-side)
-    // instead of surfacing a 500 with a stack trace.
+    // Allow requests with no origin (like mobile apps, curl, server-to-server)
     callback(null, !origin || allowedOrigins.includes(origin));
   },
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
 }));
 
 app.use(express.json());
 app.use(cookieParser());
+
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
+
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
 // dashboardRoutes has a blanket requireAuth on everything under its '/api' mount
